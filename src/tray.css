@@ -1,0 +1,205 @@
+/* 托盘右键弹窗：简约的 Win11 风格文字菜单（宽体圆角、纯文字行、悬停高亮）。
+   跟随主窗口的明暗主题与色调（data-theme / data-tone）。 */
+
+:root {
+  color-scheme: light;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    sans-serif;
+
+  /* 月白（默认） */
+  --tray-window: #e7e9ec;
+  --tray-menu: #fbfbfc;
+  --tray-border: rgba(40, 44, 52, 0.14);
+  --tray-text: #22262c;
+  --tray-text-2: #676e78;
+  --tray-hover: rgba(40, 44, 52, 0.06);
+  --tray-active: rgba(40, 44, 52, 0.1);
+  --tray-divider: rgba(40, 44, 52, 0.09);
+  --tray-focus: #4d5866;
+  --tray-shadow: 0 8px 22px rgba(28, 32, 38, 0.18), 0 1px 3px rgba(28, 32, 38, 0.1);
+}
+
+:root[data-tone="warm"] {
+  --tray-window: #e7e1d7;
+  --tray-menu: #fbfaf7;
+  --tray-border: rgba(60, 45, 30, 0.14);
+  --tray-text: #2b2620;
+  --tray-text-2: #6e665a;
+  --tray-hover: rgba(60, 45, 30, 0.06);
+  --tray-active: rgba(60, 45, 30, 0.1);
+  --tray-divider: rgba(60, 45, 30, 0.09);
+  --tray-focus: #9d5127;
+  --tray-shadow: 0 8px 22px rgba(43, 32, 22, 0.18), 0 1px 3px rgba(43, 32, 22, 0.1);
+}
+
+:root[data-tone="sage"] {
+  --tray-window: #e1e6de;
+  --tray-menu: #fafbf8;
+  --tray-border: rgba(35, 42, 36, 0.14);
+  --tray-text: #232a24;
+  --tray-text-2: #5f6c66;
+  --tray-hover: rgba(35, 42, 36, 0.06);
+  --tray-active: rgba(35, 42, 36, 0.1);
+  --tray-divider: rgba(35, 42, 36, 0.09);
+  --tray-focus: #3c6553;
+  --tray-shadow: 0 8px 22px rgba(28, 36, 30, 0.18), 0 1px 3px rgba(28, 36, 30, 0.1);
+}
+
+:root[data-tone="mist"] {
+  --tray-window: #dfe4ea;
+  --tray-menu: #fafbfd;
+  --tray-border: rgba(24, 32, 44, 0.14);
+  --tray-text: #1f2732;
+  --tray-text-2: #5c6a7b;
+  --tray-hover: rgba(24, 32, 44, 0.06);
+  --tray-active: rgba(24, 32, 44, 0.1);
+  --tray-divider: rgba(24, 32, 44, 0.09);
+  --tray-focus: #3a5d86;
+  --tray-shadow: 0 8px 22px rgba(24, 32, 44, 0.18), 0 1px 3px rgba(24, 32, 44, 0.1);
+}
+
+/* 深色：黑底 + 白灰文字 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tray-window: #121316;
+  --tray-menu: #24272b;
+  --tray-border: rgba(255, 255, 255, 0.12);
+  --tray-text: #eceef1;
+  --tray-text-2: #9aa1aa;
+  --tray-hover: rgba(255, 255, 255, 0.07);
+  --tray-active: rgba(255, 255, 255, 0.1);
+  --tray-divider: rgba(255, 255, 255, 0.1);
+  --tray-focus: #d6dbe1;
+  --tray-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+html,
+body {
+  background: transparent;
+}
+
+body {
+  overflow: hidden;
+  background: transparent;
+  color: var(--tray-text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.tray-shell {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  background: transparent;
+}
+
+.tray-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--tray-border);
+  border-radius: 12px;
+  background: var(--tray-menu);
+  box-shadow: var(--tray-shadow);
+}
+
+.tray-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px 7px;
+  min-width: 0;
+}
+
+.tray-head strong {
+  overflow: hidden;
+  color: var(--tray-text);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-subtitle {
+  flex: 0 0 auto;
+  color: var(--tray-text-2);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.tray-divider {
+  flex: 0 0 auto;
+  height: 1px;
+  margin: 0 8px;
+  background: var(--tray-divider);
+}
+
+.tray-actions {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 4px 5px;
+}
+
+.tray-action {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tray-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.tray-action:hover {
+  background: var(--tray-hover);
+}
+
+.tray-action:active {
+  background: var(--tray-active);
+}
+
+.tray-action:focus-visible {
+  /* 托盘弹窗打开时首项会获得焦点：用与悬停一致的底色表示，不再画粗外框 */
+  outline: none;
+  background: var(--tray-hover);
+}

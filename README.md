@@ -1,0 +1,126 @@
+# 外贸回复助手 / Trade Reply 3.3.0
+
+一个面向外贸业务的 **Windows 桌面翻译与回复工具**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
+
+基于 **Tauri 2 + React + Rust**，安装包轻巧，不内置任何 API Key。支持 DeepL、微软翻译、谷歌翻译，以及 DeepSeek、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter 或自定义 AI 接口。
+
+![外贸回复助手 · 浅色界面](docs/preview-light.png)
+
+![外贸回复助手 · 深色界面](docs/preview-dark.png)
+
+## 功能亮点
+
+- **三个工作区**：翻译 / 邮件 / 消息，历史记录按工作区分开保存。
+- **机器翻译**：DeepL、微软翻译（Azure AI Translator v3）、谷歌翻译。
+- **AI 大模型**：DeepSeek、ChatGPT、Anthropic（Claude）、Gemini、Qwen、OpenRouter、自定义 OpenAI 兼容接口。
+- **邮件优化**：更正式 / 更礼貌 / 更简洁 / 更符合商务表达四种方式。
+- **消息回复**：把想法改成简短自然的 WhatsApp / 在线客服回复。
+- **中英文界面**：标题栏 `CN / EN` 一键切换，适合分享给海外客户。
+- **本地与隐私**：API Key 经 Windows DPAPI 加密，只保存在本机；请求由 Rust 主进程直接发往所选服务商，没有中间服务器。
+- **桌面体验**：4 套浅色调 + 深色模式、托盘菜单、关闭到托盘、单实例、窗口尺寸记忆、`Ctrl + 滚轮` 界面缩放（80%–150%）。
+
+## 下载与安装
+
+前往 [Releases](https://github.com/davzlcm/trade-reply-assistant/releases/latest) 下载最新版本：
+
+- **安装版（推荐）**：[TradeReplyAssistant-3.3.0-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/TradeReplyAssistant-3.3.0-x64-setup.exe)（约 2.15 MB）
+- **单文件便携版**：[TradeReplyAssistant-3.3.0-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/TradeReplyAssistant-3.3.0-portable.exe)（约 5.62 MB）
+- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/SHA256SUMS.txt)
+- **中文图片说明**：[使用说明.png](docs/使用说明.png)
+- **English Quick Start**：[Quick-Start-Guide.png](docs/Quick-Start-Guide.png)
+
+系统要求：**Windows 10 / 11 x64**，需要 Microsoft Edge WebView2 Runtime（Windows 10 21H2 / Windows 11 通常已自带；安装版在缺少时会尝试自动安装）。安装版按当前用户安装，不需要管理员权限。
+
+程序当前未签名，Windows SmartScreen 可能提示“未知发布者”；选择“更多信息 → 仍要运行”即可。便携版删除 exe 即可移除程序；如需同时清除配置与历史，可删除 `%APPDATA%\com.tradereply.desktop`。
+
+### 3.3.0 SHA-256
+
+```text
+5850d7fee035d63babf026fd6236abc4e385a0564d783faf2a4d821d3b79827c  TradeReplyAssistant-3.3.0-portable.exe
+90dd7905c9ac5cb872ca2a8c9f75106aa8bbdb08d39d36858f9cd4e332136cca  TradeReplyAssistant-3.3.0-x64-setup.exe
+```
+
+## 快速上手
+
+1. **选择工作区**：左侧切换 **翻译 / 邮件 / 消息**。翻译可使用机器翻译或 AI 模型；邮件和消息仅使用 AI 模型。
+2. **配置翻译模型**：点击右上角 **滑杆图标**，选择 DeepL / 微软翻译 / 谷歌翻译，点击“获取 API 密钥”到官网申请并粘贴到 API Key，点击 **测试连接**。
+3. **配置 AI 模型**：在同一设置窗口选择服务商，填写 API Key；点击 **同步模型** 勾选需要的模型（每个服务最多 **3** 个，自动保存），也可手动输入模型名，多个用分号分隔后按回车。点击 **测试连接** 会自动检测全部已保存模型并逐个显示结果。
+4. **切换模型**：点击标题栏中的模型名称选择已配置的模型。
+5. **开始使用**：选好输入 / 输出语言并输入内容，按 `Enter` 生成，`Shift + Enter` 换行；点击中间 `⇄` 可互换左右语言和内容；结果区右上角按钮可一键复制。输入框右键保留剪切 / 复制 / 粘贴 / 全选；标题栏空白处、设置和模型配置界面不显示右键菜单。
+6. **界面操作**：`Ctrl + 滚轮` 缩放 80%–150%，`Ctrl + 0` 恢复 100%；点击 `CN / EN` 切换中英文；点击外观按钮选择色调或深色模式；点击关闭按钮会收起到系统托盘，右键托盘图标可退出。
+
+![外贸回复助手快速上手说明](docs/使用说明.png)
+
+![Trade Reply Quick Start Guide](docs/Quick-Start-Guide.png)
+
+## 模型与额度说明
+
+### 机器翻译（仅用于“翻译”工作区）
+
+| 服务 | 说明 |
+| --- | --- |
+| **DeepL** | 默认地址 `https://api-free.deepl.com`；付费 Growth / Pro 改为 `https://api.deepl.com`。新注册 Developer 套餐为一次性 100 万字符免费额度；原有 API Free 老账户每月 50 万字符，以 DeepL 后台为准。 |
+| **微软翻译** | Azure AI Translator v3，默认 `https://api.cognitive.microsofttranslator.com`。免费层 F0 每月 200 万字符；区域型资源需填写区域（如 `eastasia`）。 |
+| **谷歌翻译** | Google Cloud Translation Basic v2，默认 `https://translation.googleapis.com`。每月 50 万字符免费，超出后按字符计费；需在 Google Cloud 启用 Cloud Translation API。 |
+
+### AI 大语言模型（翻译 / 邮件 / 消息）
+
+支持 **DeepSeek、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter、自定义接口**。每个服务可保存最多 3 个保留模型；模型列表以服务商返回为准。使用 AI 模型时，内容会发送到你所配置的服务商或网关；请自行向相应服务商申请 API Key。部分海外服务可能需要可访问的网络或兼容网关，本工具不提供代理，也不代为开通服务或额度。
+
+## 数据与隐私
+
+- 应用没有自有服务器；翻译与 AI 请求由本机 Rust 主进程直接发送到所选服务端点。
+- API Key 使用 Windows DPAPI 加密后保存在本机设置文件中，不写入明文、不返回给界面进程、不写入日志。
+- 设置与窗口尺寸：`%APPDATA%\com.tradereply.desktop\settings.json`、`window-state.json`；历史记录、语言与主题偏好等 WebView2 数据位于 `%APPDATA%\com.tradereply.desktop\EBWebView`。
+- 每个工作区最多保存 60 条历史记录；“清空”只影响当前工作区且不可撤销。
+- 卸载时可在 Windows“设置 → 应用”中卸载，或运行安装目录下的 `uninstall.exe`；勾选“删除应用数据”会一并清理设置与历史。
+
+## 从源码构建
+
+环境要求：Windows x64、Node.js 22+、pnpm 10/11、Rust stable（推荐 MSVC 工具链）、Visual Studio C++ Build Tools、WebView2 Runtime。
+
+```powershell
+pnpm install
+pnpm start          # tauri dev（开发窗口）
+pnpm dev            # 仅 Vite 前端开发服务器
+pnpm build          # 仅构建 React 前端到 dist/
+pnpm test           # Rust 单元测试
+pnpm test:e2e       # 构建 Tauri debug 并通过真实 WebView2 运行端到端测试
+pnpm run pack       # 生成安装包与单文件便携 exe，并更新 release/SHA256SUMS.txt
+pnpm test:packaged  # 对 release 中便携产物做打包冒烟测试
+pnpm test:all       # Rust 单元测试 + 端到端测试
+node scripts/build-quick-start.mjs  # 重新生成中英文图片版使用说明
+```
+
+测试只使用本地 mock 服务和测试字符串，不需要真实 API Key。`pnpm run pack` 会清理 `release/` 中与当前版本/目标不符的旧产物。
+
+### 项目结构
+
+```text
+src/                 React 界面与工作区（翻译 / 邮件 / 消息）
+src/lib/             前端 API 适配、中英文文案、语言检测、偏好存储
+src-tauri/           Tauri 2 + Rust 后端（窗口/托盘、翻译、AI 请求、DPAPI 设置存储）
+shared/              语言、服务商、模型目录、邮件方式与提示词配置
+scripts/             E2E、打包冒烟、发布收尾、图标与使用说明图生成脚本
+assets/              应用图标源文件
+docs/                界面截图与中英文图片版使用说明
+release/             本地打包输出（已在 .gitignore 中忽略）
+```
+
+## 已知限制
+
+- 目前仅提供 **Windows x64** 构建。
+- 可执行文件未签名，首次运行可能出现 SmartScreen 提示。
+- 每个服务只保存一套 API Key；翻译一次性返回，暂不逐字流式显示。
+- 无应用内代理设置；无自动更新与云同步。
+- 多显示器与不同 DPI 组合下的窗口/托盘位置尚未完整实机验证。
+
+## 参与贡献
+
+欢迎提交 Issue 或 Pull Request。改动后请运行相关测试（至少 `pnpm test`；涉及界面/交互时运行 `pnpm test:e2e`），不要在源码、测试或截图中加入真实 API Key、客户邮件或个人数据。
+
+## 许可与致谢
+
+本项目使用 **MIT License**，详见 [LICENSE](LICENSE)。
+
+提示词、长文分块和空结果重试策略改编自 MIT 许可的 [dsh-chat-translator](https://github.com/davzlcm/dsh-chat-translator)；Tauri、React、Rust crates 与 WebView2 的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

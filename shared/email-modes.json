@@ -1,0 +1,30 @@
+[
+  {
+    "id": "formal",
+    "label": "更正式",
+    "labelEn": "More formal",
+    "description": "措辞更正式、专业，适合首次联系、正式往来或对外报价。",
+    "descriptionEn": "More formal, professional wording for first contact, quotations, and official correspondence."
+  },
+  {
+    "id": "polite",
+    "label": "更礼貌",
+    "labelEn": "More polite",
+    "description": "语气更礼貌、客气，适合催单、提醒、拒绝或更正。",
+    "descriptionEn": "A more courteous, considerate tone for follow-ups, reminders, declines, or corrections."
+  },
+  {
+    "id": "concise",
+    "label": "更简洁",
+    "labelEn": "More concise",
+    "description": "去掉冗余和重复，保留全部要点与事实。",
+    "descriptionEn": "Removes redundancy and repetition while keeping every point and fact."
+  },
+  {
+    "id": "business",
+    "label": "更符合商务表达",
+    "labelEn": "More business-ready",
+    "description": "使用地道、得体的外贸商务表达，可直接发送给客户。",
+    "descriptionEn": "Natural, idiomatic foreign-trade business English you can send directly to customers."
+  }
+]

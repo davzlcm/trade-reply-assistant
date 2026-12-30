@@ -1,0 +1,5 @@
+{
+  "maxInputChars": 12000,
+  "chunkChars": 3000,
+  "maxModelsPerProvider": 3
+}

@@ -1,0 +1,149 @@
+[
+  {
+    "code": "zh",
+    "tag": "中",
+    "name": "中文",
+    "nameEn": "Chinese (Simplified)",
+    "native": "中文（简体）",
+    "prompt": "Simplified Chinese",
+    "myMemory": "zh-CN",
+    "examples": ["你好", "有现货吗？", "能给个优惠价吗？"]
+  },
+  {
+    "code": "zh-TW",
+    "tag": "繁",
+    "name": "繁体中文",
+    "nameEn": "Chinese (Traditional)",
+    "native": "繁體中文",
+    "prompt": "Traditional Chinese",
+    "myMemory": "zh-TW",
+    "examples": ["你好", "有現貨嗎？", "可以給個優惠價嗎？"]
+  },
+  {
+    "code": "en",
+    "tag": "EN",
+    "name": "英语",
+    "nameEn": "English",
+    "native": "English",
+    "prompt": "English",
+    "myMemory": "en-US",
+    "examples": ["Hello", "Do you have this in stock?", "Can you give me a better price?"]
+  },
+  {
+    "code": "ja",
+    "tag": "日",
+    "name": "日语",
+    "nameEn": "Japanese",
+    "native": "日本語",
+    "prompt": "Japanese",
+    "myMemory": "ja-JP"
+  },
+  {
+    "code": "ko",
+    "tag": "한",
+    "name": "韩语",
+    "nameEn": "Korean",
+    "native": "한국어",
+    "prompt": "Korean",
+    "myMemory": "ko-KR"
+  },
+  {
+    "code": "es",
+    "tag": "ES",
+    "name": "西班牙语",
+    "nameEn": "Spanish",
+    "native": "Español",
+    "prompt": "Spanish",
+    "myMemory": "es-ES"
+  },
+  {
+    "code": "fr",
+    "tag": "FR",
+    "name": "法语",
+    "nameEn": "French",
+    "native": "Français",
+    "prompt": "French",
+    "myMemory": "fr-FR"
+  },
+  {
+    "code": "de",
+    "tag": "DE",
+    "name": "德语",
+    "nameEn": "German",
+    "native": "Deutsch",
+    "prompt": "German",
+    "myMemory": "de-DE"
+  },
+  {
+    "code": "pt",
+    "tag": "PT",
+    "name": "葡萄牙语",
+    "nameEn": "Portuguese",
+    "native": "Português",
+    "prompt": "Portuguese",
+    "myMemory": "pt-PT"
+  },
+  {
+    "code": "ru",
+    "tag": "RU",
+    "name": "俄语",
+    "nameEn": "Russian",
+    "native": "Русский",
+    "prompt": "Russian",
+    "myMemory": "ru-RU"
+  },
+  {
+    "code": "ar",
+    "tag": "AR",
+    "name": "阿拉伯语",
+    "nameEn": "Arabic",
+    "native": "العربية",
+    "prompt": "Arabic",
+    "myMemory": "ar-SA"
+  },
+  {
+    "code": "th",
+    "tag": "TH",
+    "name": "泰语",
+    "nameEn": "Thai",
+    "native": "ไทย",
+    "prompt": "Thai",
+    "myMemory": "th-TH"
+  },
+  {
+    "code": "vi",
+    "tag": "VI",
+    "name": "越南语",
+    "nameEn": "Vietnamese",
+    "native": "Tiếng Việt",
+    "prompt": "Vietnamese",
+    "myMemory": "vi-VN"
+  },
+  {
+    "code": "id",
+    "tag": "ID",
+    "name": "印尼语",
+    "nameEn": "Indonesian",
+    "native": "Bahasa Indonesia",
+    "prompt": "Indonesian",
+    "myMemory": "id-ID"
+  },
+  {
+    "code": "tr",
+    "tag": "TR",
+    "name": "土耳其语",
+    "nameEn": "Turkish",
+    "native": "Türkçe",
+    "prompt": "Turkish",
+    "myMemory": "tr-TR"
+  },
+  {
+    "code": "it",
+    "tag": "IT",
+    "name": "意大利语",
+    "nameEn": "Italian",
+    "native": "Italiano",
+    "prompt": "Italian",
+    "myMemory": "it-IT"
+  }
+]

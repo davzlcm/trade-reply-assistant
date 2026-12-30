@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+.tmp/
+src-tauri/target/
+src-tauri/gen/
+*.log
+docs/e2e-user-data/
+docs/test-user-data/
+.env
+.env.*
+.vs/
+*.user
+.claude/settings.local.json

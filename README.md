@@ -1,4 +1,4 @@
-# 外贸回复助手 / Trade Reply 3.3.0
+# 外贸回复助手 / Trade Reply 3.3.1
 
 一个面向外贸业务的 **翻译与回复工具（Windows 桌面版与 Android 预览版）**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
 
@@ -23,22 +23,15 @@
 
 前往 [Releases](https://github.com/davzlcm/trade-reply-assistant/releases/latest) 下载最新版本：
 
-- **安装版（推荐）**：[TradeReplyAssistant-3.3.0-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/TradeReplyAssistant-3.3.0-x64-setup.exe)（约 2.15 MB）
-- **单文件便携版**：[TradeReplyAssistant-3.3.0-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/TradeReplyAssistant-3.3.0-portable.exe)（约 5.62 MB）
-- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.0/SHA256SUMS.txt)
+- **安装版（推荐）**：[TradeReplyAssistant-3.3.1-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/TradeReplyAssistant-3.3.1-x64-setup.exe)
+- **单文件便携版**：[TradeReplyAssistant-3.3.1-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/TradeReplyAssistant-3.3.1-portable.exe)
+- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/SHA256SUMS.txt)
 - **中文图片说明**：[使用说明.png](docs/使用说明.png)
 - **English Quick Start**：[Quick-Start-Guide.png](docs/Quick-Start-Guide.png)
 
 系统要求：**Windows 10 / 11 x64**，需要 Microsoft Edge WebView2 Runtime（Windows 10 21H2 / Windows 11 通常已自带；安装版在缺少时会尝试自动安装）。安装版按当前用户安装，不需要管理员权限。
 
 程序当前未签名，Windows SmartScreen 可能提示“未知发布者”；选择“更多信息 → 仍要运行”即可。便携版删除 exe 即可移除程序；如需同时清除配置与历史，可删除 `%APPDATA%\com.tradereply.desktop`。
-
-### 3.3.0 SHA-256
-
-```text
-5850d7fee035d63babf026fd6236abc4e385a0564d783faf2a4d821d3b79827c  TradeReplyAssistant-3.3.0-portable.exe
-90dd7905c9ac5cb872ca2a8c9f75106aa8bbdb08d39d36858f9cd4e332136cca  TradeReplyAssistant-3.3.0-x64-setup.exe
-```
 
 ## 快速上手
 

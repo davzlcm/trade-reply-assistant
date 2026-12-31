@@ -145,6 +145,11 @@ try {
     packagedAreaRatio > 0.27 && packagedAreaRatio < 0.4,
     `packaged window must default to about one third of the display: ${JSON.stringify(packagedWindow)} ratio=${packagedAreaRatio}`,
   )
+  const languageSwitcher = page.getByTestId('language-switcher')
+  if ((await languageSwitcher.innerText()).trim() === 'EN') {
+    await languageSwitcher.click()
+    await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent?.trim() === '外贸回复助手')
+  }
   assert.match(await page.title(), /外贸回复助手/)
   assert.match(await page.locator('.result-empty').innerText(), /输入内容，开始翻译/)
   assert.equal(await page.locator('.titlebar-name').innerText(), '外贸回复助手')

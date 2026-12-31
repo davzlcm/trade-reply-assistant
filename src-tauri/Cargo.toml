@@ -1,6 +1,6 @@
 [package]
 name = "trade-reply-assistant"
-version = "3.3.4"
+version = "3.3.5"
 description = "外贸回复与翻译桌面工具（Tauri 2 + React + Rust）"
 authors = ["Trade Reply Assistant"]
 edition = "2021"

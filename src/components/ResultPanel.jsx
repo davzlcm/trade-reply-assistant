@@ -147,7 +147,12 @@ export default function ResultPanel({
                 {pendingLabel}
                 {!mobile && elapsed > 0 ? ` · ${elapsed}s` : '…'}
               </span>
-              <button type="button" className="secondary-button" onClick={onCancel} data-testid="cancel-generation">
+              <button
+                type="button"
+                className={!mobile && !isEmail && !isMessage ? 'text-button pending-cancel' : 'secondary-button'}
+                onClick={onCancel}
+                data-testid="cancel-generation"
+              >
                 {tr(uiLang, '取消', 'Cancel')}
               </button>
             </div>

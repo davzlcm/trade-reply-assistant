@@ -2022,6 +2022,16 @@ p {
   font-size: 12px;
 }
 
+.pending-cancel {
+  min-height: 32px;
+  font-size: inherit;
+}
+
+.pending-cancel:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
 /* 错误卡片 */
 
 .error-card {

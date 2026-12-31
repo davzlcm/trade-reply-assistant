@@ -463,6 +463,7 @@ fn create_tray(app: &AppHandle) -> tauri::Result<TrayIcon<Wry>> {
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(commands::GenerationRequests::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -585,6 +586,8 @@ pub fn run() {
             commands::settings_set_active,
             commands::settings_list_models,
             commands::settings_test,
+            commands::generation_prepare,
+            commands::generation_cancel,
             commands::translate_run,
             commands::email_optimize_run,
             commands::message_reply_run,

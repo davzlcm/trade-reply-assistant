@@ -50,6 +50,8 @@ export const desktop = {
     listModels: (payload) => call('settings_list_models', { payload }),
     test: (payload) => call('settings_test', { payload }),
   },
+  prepareGeneration: (requestId) => call('generation_prepare', { requestId }),
+  cancelGeneration: (requestId) => call('generation_cancel', { requestId }),
   translate: (payload) => call('translate_run', { payload }),
   emailOptimize: (payload) => call('email_optimize_run', { payload }),
   messageReply: (payload) => call('message_reply_run', { payload }),

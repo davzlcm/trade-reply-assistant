@@ -208,6 +208,7 @@
 .mobile-send:active:not(:disabled) { opacity: .68; }
 .mobile-send:disabled, .mobile-new:disabled { opacity: .45; }
 .app-mobile .result-scroll { min-height: 0; overflow: visible; padding: 3px 15px 16px; }
+.app-mobile .pending-status .secondary-button { min-height: 44px; padding: 0 12px; border-color: transparent; background: transparent; color: var(--phone-ink); }
 
 .app-mobile .mobile-page { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; background: var(--phone-paper); }
 .mobile-page-header {

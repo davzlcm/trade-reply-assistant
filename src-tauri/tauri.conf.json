@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "外贸回复助手",
   "mainBinaryName": "TradeReplyAssistant",
-  "version": "3.3.3",
+  "version": "3.3.4",
   "identifier": "com.tradereply.desktop",
   "build": {
     "beforeDevCommand": "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173",

@@ -1,7 +1,7 @@
 {
   "name": "trade-reply-assistant",
   "productName": "外贸回复助手",
-  "version": "3.3.3",
+  "version": "3.3.4",
   "description": "Win11 风格的独立外贸回复与翻译桌面工具，支持 DeepL、DeepSeek、ChatGPT、Anthropic、OpenRouter 多模型与邮件/消息 AI 回复。",
   "author": "Trade Reply Assistant",
   "private": true,

@@ -1,4 +1,4 @@
-# 外贸回复助手 / Trade Reply 3.3.3
+# 外贸回复助手 / Trade Reply 3.3.4
 
 一个面向外贸业务的 **翻译与回复工具（Windows 桌面版与 Android 预览版）**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
 
@@ -23,9 +23,9 @@
 
 前往 [Releases](https://github.com/davzlcm/trade-reply-assistant/releases/latest) 下载最新版本：
 
-- **安装版（推荐）**：[TradeReplyAssistant-3.3.3-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/TradeReplyAssistant-3.3.3-x64-setup.exe)
-- **单文件便携版**：[TradeReplyAssistant-3.3.3-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/TradeReplyAssistant-3.3.3-portable.exe)
-- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/SHA256SUMS.txt)
+- **安装版（推荐）**：[TradeReplyAssistant-3.3.4-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.4/TradeReplyAssistant-3.3.4-x64-setup.exe)
+- **单文件便携版**：[TradeReplyAssistant-3.3.4-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.4/TradeReplyAssistant-3.3.4-portable.exe)
+- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.4/SHA256SUMS.txt)
 - **中文图片说明**：[使用说明.png](docs/使用说明.png)
 - **English Quick Start**：[Quick-Start-Guide.png](docs/Quick-Start-Guide.png)
 
@@ -39,7 +39,7 @@
 2. **配置翻译模型**：点击右上角 **滑杆图标**，选择 DeepL / 微软翻译 / 谷歌翻译，点击“获取 API 密钥”到官网申请并粘贴到 API Key，点击 **测试连接**。
 3. **配置 AI 模型**：在同一设置窗口选择服务商，填写 API Key；点击 **同步模型** 勾选需要的模型（每个服务最多 **3** 个，自动保存），也可手动输入模型名，多个用分号分隔后按回车。点击 **测试连接** 会自动检测全部已保存模型并逐个显示结果。
 4. **切换模型**：点击标题栏中的模型名称选择已配置的模型。
-5. **开始使用**：选好输入 / 输出语言并输入内容，按 `Enter` 生成，`Shift + Enter` 换行；点击中间 `⇄` 可互换左右语言和内容；结果区右上角按钮可一键复制。工作区输入框的右键菜单可剪切、复制、粘贴和全选。API 配置的文本输入框可右键复制、粘贴和剪切。
+5. **开始使用**：选好输入 / 输出语言并输入内容，按 `Enter` 生成，`Shift + Enter` 换行；点击中间 `⇄` 可互换左右语言和内容；结果区右上角按钮可一键复制，生成中可在进度区点「取消」并继续编辑。工作区输入框的右键菜单可剪切、复制、粘贴和全选。API 配置的文本输入框可右键复制、粘贴和剪切。
 6. **界面操作**：`Ctrl + 滚轮` 缩放 80%–150%，`Ctrl + 0` 恢复 100%；点击 `CN / EN` 切换中英文；点击外观按钮选择色调或深色模式；点击关闭按钮会收起到系统托盘，右键托盘图标可退出。
 
 ![外贸回复助手快速上手说明](docs/使用说明.png)
@@ -72,7 +72,7 @@
 
 在应用的 API 配置页直接填写自己的测试密钥。Windows 使用 DPAPI，Android 使用系统 Keystore 保护保存的密钥。测试通过应用现有的翻译、邮件和消息入口使用已保存的密钥，建议只发送合成样例。报告只记录平台、服务商、模型 ID、耗时和错误码。使用独立且限额的测试密钥有助于控制费用。密钥由使用者留存在本机配置中。
 
-模型菜单的「自动选择 · 优先快速」仅在已配置的服务中选择。翻译优先使用已配置的机器翻译；邮件和消息优先使用已保留的快速 AI 模型。手动选过的模型可继续使用，可随时切回自动。长邮件优化将原文作为一封邮件发给当前模型，便于保留前后条件和统一称呼。
+模型菜单的「自动选择 · 优先快速」仅在已配置的服务中选择。翻译优先使用已配置的机器翻译；邮件和消息优先使用已保留的快速 AI 模型。手动选过的模型可继续使用，可随时切回自动。连接失败或超时后仍可重试当前模型，切换服务商需手动操作。长邮件优化将原文作为一封邮件发给当前模型，便于保留前后条件和统一称呼。
 
 ## 从源码构建
 
@@ -108,7 +108,7 @@ release/             本地打包输出（已在 .gitignore 中忽略）
 
 ## Android 预览
 
-Android 预览版面向 Android 7.0 及以上的 ARM64 手机。安装包在 [GitHub Releases](https://github.com/davzlcm/trade-reply-assistant/releases/tag/android-v3.3.0-preview.2) 提供。Android 版与 Windows 版共用 React 界面组件、Rust 服务调用和提示词。手机上提供翻译、邮件和消息三个工作区，支持 API 配置、模型切换、复制与本地历史。系统会保留各平台各自的设置，Android 的 API Key 由 Android Keystore 保护。
+Android 预览版面向 Android 7.0 及以上的 ARM64 手机。安装包在 [GitHub Releases](https://github.com/davzlcm/trade-reply-assistant/releases/tag/android-v3.3.0-preview.3) 提供。Android 版与 Windows 版共用 React 界面组件、Rust 服务调用和提示词。手机上提供翻译、邮件和消息三个工作区，支持 API 配置、模型切换、复制与本地历史。系统会保留各平台各自的设置，Android 的 API Key 由 Android Keystore 保护。
 
 - 在底部切换工作区，切换期间保留各工作区的草稿。输入栏支持粘贴，输入和输出语言可以在同一行切换。
 - 在右上角打开历史，可搜索原文或结果、按工作区筛选，点一条记录返回工作区。

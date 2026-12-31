@@ -23,6 +23,9 @@ try {
       glm: { hasApiKey: true, models: [glm.model] },
       deepseek: { hasApiKey: true, models: ['deepseek-v4-pro', 'deepseek-flash'] },
     } }
+    const deferredGeneration = new Map()
+    const cancelledGeneration = new Set()
+    window.testGeneration = { deferredGeneration, cancelledGeneration }
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args) => {
         if (command === 'settings_get') return { ok: true, settings: structuredClone(settings) }
@@ -31,6 +34,16 @@ try {
           settings.automaticModel = automatic === true
           if (!automatic) settings.activeSelection = { provider, model }
           return { ok: true, settings: structuredClone(settings) }
+        }
+        if (command === 'generation_prepare') return true
+        if (command === 'generation_cancel') {
+          cancelledGeneration.add(args.requestId)
+          return true
+        }
+        if (args?.payload?.text?.startsWith('Deferred ')) {
+          return new Promise((resolve) => {
+            deferredGeneration.set(args.payload.text, { resolve, id: args.payload.requestId })
+          })
         }
         if (command === 'app_version') return '3.3.0'
         if (command === 'app_set_language') return true
@@ -365,7 +378,56 @@ try {
     await page.getByTestId(`workspace-${workspace}`).click()
     assert.equal(await editor.inputValue(), `Test draft ${workspace}`)
   }
-  console.log('[android-ui] PASS — all three workspaces, scoped history search and clear, swipe and undo, model catalog, five appearances, and 320–430px layouts')
+  const cancelButton = page.getByTestId('cancel-generation')
+  const send = page.getByTestId('mobile-send')
+  const late = 'Deferred old translation'
+  const current = 'Deferred new translation'
+  const release = (text, result) => page.evaluate(({ text, result }) => {
+    window.testGeneration.deferredGeneration.get(text).resolve(result)
+  }, { text, result })
+  const waitForRequest = (text) => page.waitForFunction((input) =>
+    window.testGeneration.deferredGeneration.has(input), text)
+  await editor.fill(late)
+  await send.click()
+  await waitForRequest(late)
+  await cancelButton.click()
+  assert.equal(await editor.inputValue(), late)
+  assert.equal(await editor.isEditable(), true)
+  assert.equal(await send.isEnabled(), true)
+  await page.waitForFunction((text) => {
+    const { deferredGeneration, cancelledGeneration } = window.testGeneration
+    return cancelledGeneration.has(deferredGeneration.get(text).id)
+  }, late)
+
+  await editor.fill(current)
+  await send.click()
+  await waitForRequest(current)
+  await release(late, { ok: true, result: { translation: 'Cancelled stale output' } })
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+  assert.equal(await cancelButton.isVisible(), true, 'the late request must not clear the new pending state')
+  assert.equal(await editor.isEditable(), false)
+  await release(current, { ok: true, result: { translation: 'Current output' } })
+  const result = page.getByTestId('result-text')
+  await result.waitFor()
+  assert.equal(await result.innerText(), 'Current output')
+
+  for (const workspace of ['email', 'message']) {
+    await page.getByTestId('workspace-' + workspace).click()
+    const input = 'Deferred ' + workspace
+    await editor.fill(input)
+    await send.click()
+    await waitForRequest(input)
+    await cancelButton.click()
+    assert.equal(await editor.inputValue(), input)
+    assert.equal(await editor.isEditable(), true)
+    await release(input, { ok: false, error: { code: 'TIMEOUT', message: 'Cancelled stale error' } })
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    assert.equal(await page.getByTestId('result-error').count(), 0)
+  }
+  const history = await page.evaluate(() => JSON.parse(localStorage.getItem('trade-reply-assistant:history:v1')))
+  assert.ok(history.some((item) => item.targetText === 'Current output'))
+  assert.ok(history.every((item) => item.targetText !== 'Cancelled stale output'))
+  console.log('[android-ui] PASS — all three workspaces, scoped history search and clear, swipe and undo, model catalog, request cancellation, five appearances, and 320–430px layouts')
 } finally {
   await browser?.close()
   await frontend.close()

@@ -17,12 +17,91 @@ use crate::util::utf16_len;
 use crate::{quit_app, show_main_window};
 use crate::AppState;
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Mutex;
+use tokio::sync::watch;
 #[cfg(desktop)]
 use tauri::{window::Color, WebviewWindow};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 
 fn failure(error: AppError) -> Value {
     json!({ "ok": false, "error": error })
+}
+
+#[derive(Default)]
+pub struct GenerationRequests {
+    active: Mutex<HashMap<String, watch::Sender<()>>>,
+}
+
+impl GenerationRequests {
+    fn prepare(&self, request_id: String) -> bool {
+        use std::collections::hash_map::Entry;
+        let mut active = self.active.lock().unwrap_or_else(|error| error.into_inner());
+        if let Entry::Vacant(entry) = active.entry(request_id) {
+            entry.insert(watch::channel(()).0);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn cancel(&self, request_id: &str) -> bool {
+        self.active
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(request_id)
+            .is_some()
+    }
+
+    async fn run(
+        &self,
+        request_id: Option<&str>,
+        locale: Lang,
+        work: impl Future<Output = Result<Value, AppError>>,
+    ) -> Value {
+        let Some(request_id) = request_id else {
+            return work.await.unwrap_or_else(failure);
+        };
+        let cancelled = || {
+            failure(AppError::new(
+                "CANCELLED",
+                tr(locale, "已取消本次请求", "Request cancelled."),
+                0,
+            ))
+        };
+        let receiver = self
+            .active
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(request_id)
+            .map(watch::Sender::subscribe);
+        let Some(mut receiver) = receiver else {
+            return cancelled();
+        };
+        // The cancel command drops the sender. Dropping work stops local HTTP and retry processing.
+        tokio::select! {
+            biased;
+            _ = receiver.changed() => cancelled(),
+            result = work => {
+                if self.cancel(request_id) {
+                    result.unwrap_or_else(failure)
+                } else {
+                    cancelled()
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn generation_prepare(request_id: String, requests: State<'_, GenerationRequests>) -> bool {
+    !request_id.is_empty() && request_id.len() <= 80 && requests.prepare(request_id)
+}
+
+#[tauri::command]
+pub fn generation_cancel(request_id: String, requests: State<'_, GenerationRequests>) -> bool {
+    requests.cancel(&request_id)
 }
 
 fn flatten_ok<T: serde::Serialize>(value: T) -> Value {
@@ -304,7 +383,7 @@ pub async fn translate_run(app: AppHandle, payload: Option<Value>) -> Value {
     let state = app.state::<AppState>();
     let payload = payload.unwrap_or(Value::Null);
     let locale = Lang::from_payload(&payload);
-    let outcome: Result<Value, AppError> = async {
+    let work = async {
         let text = payload_string(&payload, "text").unwrap_or("");
         let source_language = payload_string(&payload, "sourceLanguage").unwrap_or("");
         let target_language = payload_string(&payload, "targetLanguage").unwrap_or("");
@@ -328,9 +407,10 @@ pub async fn translate_run(app: AppHandle, payload: Option<Value>) -> Value {
         };
         let result = translate(text, source_language, target_language, &settings).await?;
         Ok(json!({ "ok": true, "result": result }))
-    }
-    .await;
-    outcome.unwrap_or_else(failure)
+    };
+    app.state::<GenerationRequests>()
+        .run(payload_string(&payload, "requestId"), locale, work)
+        .await
 }
 
 #[tauri::command]
@@ -338,7 +418,7 @@ pub async fn email_optimize_run(app: AppHandle, payload: Option<Value>) -> Value
     let state = app.state::<AppState>();
     let payload = payload.unwrap_or(Value::Null);
     let locale = Lang::from_payload(&payload);
-    let outcome: Result<Value, AppError> = async {
+    let work = async {
         let text = payload_string(&payload, "text").unwrap_or("");
         let mode = payload_string(&payload, "mode").unwrap_or("");
         let provider_id = payload_string(&payload, "provider").unwrap_or("");
@@ -377,9 +457,10 @@ pub async fn email_optimize_run(app: AppHandle, payload: Option<Value>) -> Value
             .filter(|value| !value.is_empty());
         let result = optimize_email_with_language(text, mode, target_language, &settings).await?;
         Ok(json!({ "ok": true, "result": result }))
-    }
-    .await;
-    outcome.unwrap_or_else(failure)
+    };
+    app.state::<GenerationRequests>()
+        .run(payload_string(&payload, "requestId"), locale, work)
+        .await
 }
 
 #[tauri::command]
@@ -387,7 +468,7 @@ pub async fn message_reply_run(app: AppHandle, payload: Option<Value>) -> Value 
     let state = app.state::<AppState>();
     let payload = payload.unwrap_or(Value::Null);
     let locale = Lang::from_payload(&payload);
-    let outcome: Result<Value, AppError> = async {
+    let work = async {
         let text = payload_string(&payload, "text").unwrap_or("");
         let provider_id = payload_string(&payload, "provider").unwrap_or("");
         if is_dedicated_provider(provider_id) {
@@ -421,9 +502,10 @@ pub async fn message_reply_run(app: AppHandle, payload: Option<Value>) -> Value 
         let target_language = payload_string(&payload, "targetLanguage").unwrap_or("");
         let result = reply_message(text, target_language, &settings).await?;
         Ok(json!({ "ok": true, "result": result }))
-    }
-    .await;
-    outcome.unwrap_or_else(failure)
+    };
+    app.state::<GenerationRequests>()
+        .run(payload_string(&payload, "requestId"), locale, work)
+        .await
 }
 
 #[cfg(desktop)]
@@ -659,5 +741,47 @@ mod tests {
         assert_eq!(theme_background("dark", "moon"), (23, 24, 27));
         assert_eq!(theme_background("dark", "warm"), (23, 24, 27));
         assert_eq!(theme_background("light", "unknown"), (238, 240, 242));
+    }
+}
+
+#[cfg(test)]
+mod generation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancellation_drops_work_and_keeps_unrelated_requests() {
+        let requests = GenerationRequests::default();
+        assert!(requests.prepare("first".to_owned()));
+        assert!(requests.prepare("second".to_owned()));
+
+        let (started, work_started) = tokio::sync::oneshot::channel();
+        let (work_guard, work_dropped) = tokio::sync::oneshot::channel::<()>();
+        let work = requests.run(Some("first"), Lang::En, async move {
+            let _guard = work_guard;
+            started.send(()).unwrap();
+            std::future::pending::<Result<Value, AppError>>().await
+        });
+        let cancel = async {
+            work_started.await.unwrap();
+            assert!(requests.cancel("first"));
+        };
+        let (result, _) = tokio::join!(work, cancel);
+        assert_eq!(result["error"]["code"], "CANCELLED");
+        assert!(work_dropped.await.is_err());
+
+        let next = requests.run(Some("second"), Lang::En, async { Ok(json!({"ok": true})) }).await;
+        assert_eq!(next["ok"], true);
+        assert!(!requests.cancel("second"));
+    }
+
+    #[tokio::test]
+    async fn cancellation_before_work_starts_does_not_run_it() {
+        let requests = GenerationRequests::default();
+        assert!(requests.prepare("queued".to_owned()));
+        assert!(requests.cancel("queued"));
+        let result = requests.run(Some("queued"), Lang::Zh, async {
+            panic!("cancelled work must not start")
+        }).await;
+        assert_eq!(result["error"]["code"], "CANCELLED");
     }
 }

@@ -31,6 +31,7 @@ pub fn platform_call<T: DeserializeOwned>(
 #[tauri::mobile_entry_point]
 pub fn run() {
     tauri::Builder::default()
+        .manage(commands::GenerationRequests::default())
         .plugin(
             PluginBuilder::<Wry>::new("android-platform")
                 .setup(|_, api| {
@@ -55,6 +56,8 @@ pub fn run() {
             commands::settings_set_active,
             commands::settings_list_models,
             commands::settings_test,
+            commands::generation_prepare,
+            commands::generation_cancel,
             commands::translate_run,
             commands::email_optimize_run,
             commands::message_reply_run,

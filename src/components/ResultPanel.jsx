@@ -76,6 +76,7 @@ export default function ResultPanel({
   onCopy,
   onCopyError,
   onRetry,
+  onCancel,
   onOpenSettings,
   uiLang = 'zh',
   mobile = false,
@@ -146,6 +147,9 @@ export default function ResultPanel({
                 {pendingLabel}
                 {!mobile && elapsed > 0 ? ` · ${elapsed}s` : '…'}
               </span>
+              <button type="button" className="secondary-button" onClick={onCancel} data-testid="cancel-generation">
+                {tr(uiLang, '取消', 'Cancel')}
+              </button>
             </div>
           </div>
         </div>

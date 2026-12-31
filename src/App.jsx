@@ -75,6 +75,7 @@ export default function App({ initialTheme, mobile = false }) {
   const [toast, setToast] = useState(null)
   const appRef = useRef(null)
   const inputRef = useRef(null)
+  const generationRef = useRef(null)
   const workspaceRef = useRef(null)
   const skipResultScroll = useRef(mobile)
   const historyDialogRef = useRef(null)
@@ -310,10 +311,46 @@ export default function App({ initialTheme, mobile = false }) {
     [mobile, showToast, uiLang],
   )
 
+  const beginGeneration = useCallback((request) => {
+    const job = { id: createId(), previousActiveId: activeId }
+    generationRef.current = job
+    setBusy(true)
+    setPending(request)
+    setError(null)
+    setActiveId(null)
+    return job
+  }, [activeId])
+
+  const invokeGeneration = useCallback(async (job, method, payload) => {
+    const prepared = await window.desktop.prepareGeneration(job.id)
+    if (generationRef.current !== job) {
+      // Also clean up if cancellation reached Rust before registration completed.
+      if (prepared) void window.desktop.cancelGeneration(job.id).catch(() => {})
+      return null
+    }
+    if (!prepared) throw new Error('Could not register generation request')
+    return window.desktop[method]({ ...payload, requestId: job.id })
+  }, [])
+
+  const finishGeneration = useCallback((job) => {
+    if (generationRef.current !== job) return
+    generationRef.current = null
+    setPending(null)
+    setBusy(false)
+  }, [])
+
+  const handleCancelGeneration = useCallback(() => {
+    const job = generationRef.current
+    if (!job) return
+    finishGeneration(job)
+    setActiveId(job.previousActiveId)
+    void window.desktop.cancelGeneration(job.id).catch(() => {})
+  }, [finishGeneration])
+
   const runTranslation = useCallback(
     async (text, source, target, providerId, modelId) => {
       const value = String(text || '').trim()
-      if (!value || busy) return
+      if (!value || generationRef.current) return
       if (value.length > MAX_INPUT_CHARS) {
         showToast(
           tr(
@@ -351,13 +388,10 @@ export default function App({ initialTheme, mobile = false }) {
         startedAt: Date.now(),
       }
 
-      setBusy(true)
-      setPending(request)
-      setError(null)
-      setActiveId(null)
+      const job = beginGeneration(request)
 
       try {
-        const response = await window.desktop.translate({
+        const response = await invokeGeneration(job, 'translate', {
           locale: uiLang,
           text: value,
           sourceLanguage: source,
@@ -366,9 +400,10 @@ export default function App({ initialTheme, mobile = false }) {
           model,
         })
 
+        if (generationRef.current !== job) return
+
         if (!response.ok) {
           const message = response.error?.message || tr(uiLang, '翻译失败，请稍后重试', 'Translation failed. Please try again later.')
-          setPending(null)
           setError({ request, message, error: response.error || { message } })
           if (!mobile) showToast(message, 'error')
           return
@@ -395,11 +430,10 @@ export default function App({ initialTheme, mobile = false }) {
         }
         setHistory((previous) => [item, ...previous].slice(0, MAX_HISTORY))
         setActiveId(item.id)
-        setPending(null)
         showToast(tr(uiLang, '译文已生成', 'Translation ready'), 'success')
       } catch {
+        if (generationRef.current !== job) return
         const message = tr(uiLang, '翻译时发生客户端错误，请稍后重试', 'A client error occurred during translation. Please try again.')
-        setPending(null)
         setError({
           request,
           message,
@@ -411,16 +445,16 @@ export default function App({ initialTheme, mobile = false }) {
         })
         if (!mobile) showToast(message, 'error')
       } finally {
-        setBusy(false)
+        finishGeneration(job)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, mobile, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, beginGeneration, finishGeneration, invokeGeneration, mobile, settings, showToast, uiLang],
   )
 
   const runEmailOptimize = useCallback(
     async (text, modeId, providerId, modelId, sourceInput, targetInput) => {
       const value = String(text || '').trim()
-      if (!value || busy) return
+      if (!value || generationRef.current) return
       if (value.length > MAX_INPUT_CHARS) {
         showToast(
           tr(
@@ -466,13 +500,10 @@ export default function App({ initialTheme, mobile = false }) {
         startedAt: Date.now(),
       }
 
-      setBusy(true)
-      setPending(request)
-      setError(null)
-      setActiveId(null)
+      const job = beginGeneration(request)
 
       try {
-        const response = await window.desktop.emailOptimize({
+        const response = await invokeGeneration(job, 'emailOptimize', {
           locale: uiLang,
           text: value,
           mode: modeId,
@@ -481,9 +512,10 @@ export default function App({ initialTheme, mobile = false }) {
           model,
         })
 
+        if (generationRef.current !== job) return
+
         if (!response.ok) {
           const message = response.error?.message || tr(uiLang, '邮件优化失败，请稍后重试', 'Email optimization failed. Please try again later.')
-          setPending(null)
           setError({ request, message, error: response.error || { message } })
           if (!mobile) showToast(message, 'error')
           return
@@ -511,11 +543,10 @@ export default function App({ initialTheme, mobile = false }) {
         }
         setHistory((previous) => [item, ...previous].slice(0, MAX_HISTORY))
         setActiveId(item.id)
-        setPending(null)
         showToast(tr(uiLang, '优化结果已生成', 'Optimized email ready'), 'success')
       } catch {
+        if (generationRef.current !== job) return
         const message = tr(uiLang, '优化时发生客户端错误，请稍后重试', 'A client error occurred during optimization. Please try again.')
-        setPending(null)
         setError({
           request,
           message,
@@ -527,16 +558,16 @@ export default function App({ initialTheme, mobile = false }) {
         })
         if (!mobile) showToast(message, 'error')
       } finally {
-        setBusy(false)
+        finishGeneration(job)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, mobile, prefs, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, beginGeneration, finishGeneration, invokeGeneration, mobile, prefs, settings, showToast, uiLang],
   )
 
   const runMessageReply = useCallback(
     async (text, providerId, modelId, sourceInput, targetInput) => {
       const value = String(text || '').trim()
-      if (!value || busy) return
+      if (!value || generationRef.current) return
       if (value.length > MAX_INPUT_CHARS) {
         showToast(
           tr(
@@ -577,13 +608,10 @@ export default function App({ initialTheme, mobile = false }) {
         startedAt: Date.now(),
       }
 
-      setBusy(true)
-      setPending(request)
-      setError(null)
-      setActiveId(null)
+      const job = beginGeneration(request)
 
       try {
-        const response = await window.desktop.messageReply({
+        const response = await invokeGeneration(job, 'messageReply', {
           locale: uiLang,
           text: value,
           targetLanguage: target,
@@ -591,9 +619,10 @@ export default function App({ initialTheme, mobile = false }) {
           model,
         })
 
+        if (generationRef.current !== job) return
+
         if (!response.ok) {
           const message = response.error?.message || tr(uiLang, '消息回复失败，请稍后重试', 'Message reply failed. Please try again later.')
-          setPending(null)
           setError({ request, message, error: response.error || { message } })
           if (!mobile) showToast(message, 'error')
           return
@@ -620,11 +649,10 @@ export default function App({ initialTheme, mobile = false }) {
         }
         setHistory((previous) => [item, ...previous].slice(0, MAX_HISTORY))
         setActiveId(item.id)
-        setPending(null)
         showToast(tr(uiLang, '消息已生成', 'Message ready'), 'success')
       } catch {
+        if (generationRef.current !== job) return
         const message = tr(uiLang, '生成消息时发生客户端错误，请稍后重试', 'A client error occurred while generating the message. Please try again.')
-        setPending(null)
         setError({
           request,
           message,
@@ -636,10 +664,10 @@ export default function App({ initialTheme, mobile = false }) {
         })
         if (!mobile) showToast(message, 'error')
       } finally {
-        setBusy(false)
+        finishGeneration(job)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, mobile, prefs, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, beginGeneration, finishGeneration, invokeGeneration, mobile, prefs, settings, showToast, uiLang],
   )
 
   const handleGenerate = useCallback(() => {
@@ -1070,6 +1098,7 @@ export default function App({ initialTheme, mobile = false }) {
               onCopy={(text) => copyToClipboard(text, resultCopyLabel)}
               onCopyError={handleCopyError}
               onRetry={handleRetry}
+              onCancel={handleCancelGeneration}
               onOpenSettings={openSettings}
             />}
             {!mobile && swapButton}

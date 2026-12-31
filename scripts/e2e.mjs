@@ -683,7 +683,7 @@ try {
   assert.equal(await page.locator('.sidebar-bottom').count(), 0, 'sidebar bottom status area must be removed')
   assert.equal(await page.locator('.api-card').count(), 0, 'sidebar configuration card must be removed')
   assert.equal(await page.locator('.sidebar-meta').count(), 0, 'sidebar version text must be removed')
-  assert.equal(await page.locator('.titlebar-version').innerText(), 'v3.3.3', 'version must be shown after the titlebar brand')
+  assert.equal(await page.locator('.titlebar-version').innerText(), 'v3.3.4', 'version must be shown after the titlebar brand')
   assert.equal(
     await page.evaluate(() => {
       const brand = document.querySelector('.titlebar-name').getBoundingClientRect()
@@ -2201,7 +2201,7 @@ try {
   assert.equal(await trayPage.locator('.tray-action').count(), 2)
   await waitForText(trayPage.getByTestId('tray-show'), '显示主窗口')
   await waitForText(trayPage.getByTestId('tray-quit'), '退出外贸回复助手')
-  await waitForText(trayPage.locator('.tray-subtitle'), 'v3.3.3')
+  await waitForText(trayPage.locator('.tray-subtitle'), 'v3.3.4')
   assert.equal(await trayPage.evaluate(() => document.documentElement.dataset.theme), 'dark')
   await trayPage.waitForTimeout(300)
   await trayPage.screenshot({ path: path.join(docsDir, 'tray-menu-dark.png') })

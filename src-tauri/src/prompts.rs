@@ -120,6 +120,7 @@ mod tests {
         assert!(translate.contains("last price / best price 指最低价（底价）"));
         assert!(translate.contains("container 指货柜"));
         assert!(translate.contains("check the goods 指验货"));
+        assert!(translate.contains("原文的客套话照样翻"));
         assert!(!translate.contains("{{target_language}}"));
         let email = email_system("en", "polite", false).unwrap();
         assert!(email.contains("本次任务：优化一封准备发给客户的邮件，用 English 输出可直接发送的版本"));
@@ -128,9 +129,11 @@ mod tests {
         assert!(email.contains("只改表达，不扩写内容"));
         assert!(email.contains("原文“会尽力”就只写会尽力"));
         assert!(email.contains("按沟通逻辑排顺序：先回应迟复等问题，再说主要事项"));
+        assert!(email.contains("I hope this email finds you well"));
         let message = message_system("en", false).unwrap();
         assert!(message.contains("WhatsApp 或在线客服消息"));
         assert!(message.contains("原文没有表情符号就不添加"));
+        assert!(message.contains("像手机上随手打的业务消息"));
     }
 
     #[test]

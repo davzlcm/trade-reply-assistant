@@ -3,13 +3,13 @@
 //! 提示词集中在 `shared/prompts.json`；请求按“公共底线 + 场景提示词 + 模式提示词”拼装，
 //! 用户原文放入 `<text>` 标签发送。
 
-use crate::chunking::{chunk_chars, compute_joiners, max_input_chars, split_text};
+use crate::chunking::{chunk_chars, max_input_chars, normalize_text};
 use crate::definitions::provider_name as provider_name_by_id;
 use crate::errors::AppError;
 use crate::i18n::{tr, Lang};
 use crate::prompts;
 use crate::translator::{
-    add_usage, completion_endpoint_lang, is_incomplete_finish, reply_tokens, request_completion,
+    completion_endpoint_lang, reply_tokens, request_completion,
     validate_model_lang, TranslationSettings, Usage, CHUNK_TIMEOUT_MS,
 };
 use crate::util::{format_count, utf16_len};
@@ -136,43 +136,6 @@ pub fn validate_email_input_lang(
     Ok(mode)
 }
 
-fn is_cjk_char(character: char) -> bool {
-    matches!(
-        character as u32,
-        0x3000..=0x303F
-            | 0x3040..=0x30FF
-            | 0x3400..=0x4DBF
-            | 0x4E00..=0x9FFF
-            | 0xAC00..=0xD7AF
-            | 0xF900..=0xFAFF
-            | 0xFF00..=0xFFEF
-    )
-}
-
-/// 分块拼接：原文在块边界是换行时沿用换行；是单个空格时按两侧字符决定，
-/// 任意一侧是中日韩文字/全角标点就不加空格，否则补一个空格。
-fn join_email_parts(parts: &[String], joiners: &[String]) -> String {
-    if parts.is_empty() {
-        return String::new();
-    }
-    let mut result = parts[0].clone();
-    for index in 1..parts.len() {
-        let joiner = joiners.get(index - 1).map(String::as_str).unwrap_or(" ");
-        if joiner.is_empty() || joiner == " " {
-            let left = parts[index - 1].chars().next_back();
-            let right = parts[index].chars().next();
-            let cjk_edge = left.map_or(false, is_cjk_char) || right.map_or(false, is_cjk_char);
-            if !cjk_edge {
-                result.push(' ');
-            }
-        } else {
-            result.push_str(joiner);
-        }
-        result.push_str(&parts[index]);
-    }
-    result
-}
-
 /// 优化邮件。`target_language` 是当前输出语言，提示词用 {{target_language}} 写入该语言。
 pub async fn optimize_email_with_language(
     text: &str,
@@ -219,76 +182,43 @@ pub async fn optimize_email_with_language(
     let endpoint = completion_endpoint_lang(&provider_id, base_url, locale)?;
 
     let started_at = Instant::now();
-    let chunks = split_text(text, chunk_chars());
-    let with_context = chunks.len() > 1;
-    let system = prompts::email_system(target, mode.id, with_context)?;
-    let joiners = compute_joiners(text, &chunks);
-    let mut finishes = Vec::new();
-    let mut parts = Vec::new();
-    let mut usage: Option<Usage> = None;
-
-    for (index, chunk) in chunks.iter().enumerate() {
-        let previous = if index > 0 {
-            Some(chunks[index - 1].as_str())
-        } else {
-            None
-        };
-        let attempt = request_completion(
-            &provider_id,
-            &endpoint,
-            api_key,
-            &model,
-            &provider_name,
-            &system,
-            &prompts::wrap_user_with_context(previous, chunk),
-            reply_tokens(chunk),
-            CHUNK_TIMEOUT_MS,
-            Some(0.3),
-            locale,
-        )
-        .await?;
-        usage = add_usage(usage, attempt.usage.clone());
-
-        if attempt.reply.is_empty() {
-            return Err(AppError::new(
-                "EMPTY_RESULT",
-                tr(
-                    locale,
-                    format!("{provider_name} 已响应，但没有返回优化后的邮件"),
-                    format!("{provider_name} responded but returned no optimized email"),
-                ),
-                0,
-            )
-            .with_detail(tr(locale, "服务端返回的内容为空。", "The server returned empty content."))
-            .with_hint(tr(
+    let text = normalize_text(text);
+    let units = utf16_len(&text);
+    let long_email = units > chunk_chars();
+    let output_budget = if long_email { (units as u64 * 3).min(16_384) } else { reply_tokens(&text) };
+    let timeout = if long_email { 180_000 } else { CHUNK_TIMEOUT_MS };
+    let system = prompts::email_system(target, mode.id, false)?;
+    let user_text = prompts::wrap_user_text(&text);
+    let attempt = request_completion(
+        &provider_id, &endpoint, api_key, &model, &provider_name, &system,
+        &user_text, output_budget, timeout, Some(0.3), locale,
+    ).await?;
+    if attempt.reply.is_empty() {
+        return Err(AppError::new(
+            "EMPTY_RESULT",
+            tr(
                 locale,
-                "结果不完整；思考型模型可能因输出额度不足返回空内容，可重试、缩短输入或切换其他模型。",
-                "The result is incomplete; reasoning models may return empty content when the output budget is too small. Retry, shorten the input, or switch to another model.",
-            ))
-            .with_endpoint(&endpoint)
-            .with_provider(&provider_name));
-        }
-        finishes.push(if attempt.finish.is_empty() {
-            "stop".to_string()
-        } else {
-            attempt.finish
-        });
-        parts.push(attempt.reply);
+                format!("{provider_name} 已响应，但没有返回优化后的邮件"),
+                format!("{provider_name} responded but returned no optimized email"),
+            ),
+            0,
+        )
+        .with_hint(tr(locale, "可缩短邮件或选用支持更长输出的模型。", "Shorten the email or choose a model with a larger output limit."))
+        .with_endpoint(&endpoint)
+        .with_provider(&provider_name));
     }
 
-    let optimized_text = join_email_parts(&parts, &joiners);
-    let truncated = finishes.iter().any(|finish| is_incomplete_finish(finish));
     Ok(EmailOptimizeResult {
-        optimized_text,
+        optimized_text: attempt.reply,
         email_mode: mode.id.to_string(),
-        segments: chunks.len(),
-        finishes,
-        truncated,
+        segments: 1,
+        finishes: vec![if attempt.finish.is_empty() { "stop".into() } else { attempt.finish }],
+        truncated: false,
         model,
         provider_id,
         provider_name,
         ms: started_at.elapsed().as_millis() as u64,
-        tokens: usage,
+        tokens: attempt.usage,
     })
 }
 
@@ -425,72 +355,115 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn incomplete_finish_marks_truncated() {
+    async fn incomplete_email_is_retried_once_then_rejected() {
         let server = start_mock(|_, _| {
             MockResponse::json(200, completion("Dear John,", "length", None))
         })
         .await;
-        let result = optimize_email_with_language(
+        let error = optimize_email_with_language(
             "hello",
             "formal",
             Some("en"),
             &settings(&server.base_url),
         )
         .await
-        .unwrap();
-        assert!(result.truncated);
-        assert_eq!(result.finishes, vec!["length".to_string()]);
+        .unwrap_err();
+        assert_eq!(error.code, "INCOMPLETE_RESULT");
+        assert_eq!(server.requests.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]
-    async fn long_email_is_chunked_with_context_and_usage_is_summed() {
-        let server = start_mock(|_, _| {
-            MockResponse::json(
-                200,
-                completion(
-                    "part",
-                    "stop",
-                    Some(json!({ "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15 })),
-                ),
-            )
-        })
-        .await;
-        let text = (1..=220)
-            .map(|index| format!("Item {index}: please confirm the price and delivery date."))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let result = optimize_email_with_language(
-            &text,
-            "business",
-            Some("en"),
-            &settings(&server.base_url),
-        )
-        .await
-        .unwrap();
-        let requests = server.requests.lock().unwrap();
-        assert!(requests.len() > 1);
-        assert_eq!(result.segments, requests.len());
-        let body = requests[0].json();
-        let system = body["messages"][0]["content"].as_str().unwrap();
-        assert!(system.contains("<context> 标签内是上一段原文，只作参考，不要翻译"));
-        let second_user = requests[1].json()["messages"][1]["content"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        assert!(second_user.starts_with("<context>\n"));
-        assert!(second_user.contains("\n</context>\n\n<text>\n"));
-        let count = requests.len() as u64;
-        assert_eq!(result.tokens.unwrap().total, Some(count * 15));
-        assert!(result.optimized_text.contains("part"));
+    async fn glm_flash_and_openrouter_recover_from_reasoning_only_response() {
+        for (provider, model) in [("glm", "glm-5.3-flash"), ("openrouter", "z-ai/glm-5.3-flash:free")] {
+            let server = start_mock(|request, count| {
+                let body = request.json();
+                assert!(body.get("thinking").is_none());
+                assert!(body.get("reasoning").is_none());
+                if count == 1 {
+                    assert_eq!(body["max_tokens"], 5120);
+                    MockResponse::json(200, json!({"choices": [{
+                        "message": {"reasoning_content": "internal", "content": null},
+                        "finish_reason": "length"
+                    }], "usage": {"total_tokens": 5129}}))
+                } else {
+                    assert_eq!(body["max_tokens"], 10240);
+                    MockResponse::json(200, completion("Please confirm the price.", "stop", Some(json!({"total_tokens": 55}))))
+                }
+            }).await;
+            let mut config = settings(&server.base_url);
+            config.provider_id = provider.to_string();
+            config.model = model.to_string();
+            let result = optimize_email_with_language("请确认价格。", "formal", Some("en"), &config).await.unwrap();
+            assert_eq!(result.optimized_text, "Please confirm the price.");
+            assert_eq!(result.tokens.unwrap().total, Some(5184));
+            assert_eq!(server.requests.lock().unwrap().len(), 2);
+        }
     }
 
     #[tokio::test]
-    async fn long_english_body_with_chinese_signature_keeps_word_spaces() {
-        let parts = vec!["Thank you for your".to_string(), "order".to_string()];
-        let joiners = vec![" ".to_string()];
-        assert_eq!(
-            join_email_parts(&parts, &joiners),
-            "Thank you for your order"
-        );
+    async fn whole_email_comparison_keeps_every_section_and_business_condition() {
+        use crate::chunking::split_text;
+        use std::time::Duration;
+
+        let price = "报价为 USD 12.50，数量为 800 件。";
+        let delivery = "交期为收到定金后 25 天，未经书面确认不得提前发货。";
+        let payment = "付款条件为 30% T/T 定金，余款在验货通过后支付。";
+        let cases = [
+            ("报价", price.to_string()),
+            ("短邮件", format!("Hi Amy,\n\n{price}\n{delivery}\n{payment}\n\nJohn")),
+            ("长邮件", format!("Hi Amy,\n\n{price}\n\n{}\n\n{delivery}\n\n{}\n\n{payment}\n\nJohn",
+                "Please retain all confirmed product and packing details in the attached order.\n".repeat(54),
+                "The specification sheet and inspection checklist remain part of the purchase order.\n".repeat(54),
+            )),
+        ];
+        let server = start_mock(move |request, _| {
+            // Fixed round-trip time to measure the effect of serial requests without live keys.
+            std::thread::sleep(Duration::from_millis(75));
+            let body = request.json();
+            let user = body["messages"][1]["content"].as_str().unwrap();
+            let text = user.rsplit_once("<text>\n").unwrap().1.strip_suffix("\n</text>").unwrap();
+            let fixture = text.replace(price, "USD 12.50 for 800 units.")
+                .replace(delivery, "Delivery is 25 days after receipt of the deposit. Do not ship early without written confirmation.")
+                .replace(payment, "A 30% T/T deposit is required. Pay the balance after the inspection passes.");
+            MockResponse::json(200, completion(&fixture, "stop", None))
+        }).await;
+        let config = settings(&server.base_url);
+        let normalize = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (name, text) in cases {
+            let chunks = split_text(&text, chunk_chars());
+            let baseline_started = Instant::now();
+            let system = prompts::email_system("en", "formal", chunks.len() > 1).unwrap();
+            let mut old_parts = Vec::new();
+            for (index, chunk) in chunks.iter().enumerate() {
+                let previous = index.checked_sub(1).map(|previous| chunks[previous].as_str());
+                let part = request_completion("custom", &format!("{}/chat/completions", server.base_url),
+                    &config.api_key, &config.model, &config.provider_name, &system,
+                    &prompts::wrap_user_with_context(previous, chunk), reply_tokens(chunk),
+                    CHUNK_TIMEOUT_MS, Some(0.3), Lang::Zh).await.unwrap();
+                old_parts.push(part.reply);
+            }
+            let baseline_ms = baseline_started.elapsed().as_millis();
+            let received_before = server.requests.lock().unwrap().len();
+            let result = optimize_email_with_language(&text, "formal", Some("en"), &config).await.unwrap();
+            let requests = server.requests.lock().unwrap();
+            assert_eq!(requests.len() - received_before, 1);
+            assert_eq!(result.segments, 1);
+            let body = requests.last().unwrap().json();
+            assert_eq!(body["messages"][1]["content"], prompts::wrap_user_text(&normalize_text(&text)));
+            assert!(!body["messages"][0]["content"].as_str().unwrap().contains("上一段原文"));
+            assert!(result.optimized_text.contains("USD 12.50 for 800 units."));
+            if name != "报价" {
+                assert!(result.optimized_text.contains("25 days after receipt of the deposit"));
+                assert!(result.optimized_text.contains("Do not ship early without written confirmation"));
+                assert!(result.optimized_text.contains("30% T/T deposit"));
+                assert!(result.optimized_text.contains("balance after the inspection passes"));
+            }
+            assert_eq!(normalize(&result.optimized_text), normalize(&old_parts.join(" ")));
+            if name == "长邮件" {
+                assert!(body["max_tokens"].as_u64().unwrap() > 8192);
+                assert!(chunks.len() > 1);
+            }
+            println!("[email mock comparison] {name}: {} -> 1 requests, {baseline_ms} -> {} ms", chunks.len(), result.ms);
+        }
     }
 }

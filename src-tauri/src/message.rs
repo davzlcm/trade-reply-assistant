@@ -269,15 +269,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn message_finish_length_is_truncated() {
+    async fn message_finish_length_does_not_return_partial_text() {
         let server = start_mock(|_, _| {
             MockResponse::json(200, completion("Sample sent", "length", None))
         })
         .await;
-        let result = reply_message("已发货", "en", &settings(&server.base_url))
+        let error = reply_message("已发货", "en", &settings(&server.base_url))
             .await
-            .unwrap();
-        assert!(result.truncated);
+            .unwrap_err();
+        assert_eq!(error.code, "INCOMPLETE_RESULT");
     }
 
     #[tokio::test]

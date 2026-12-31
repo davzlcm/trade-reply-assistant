@@ -7,6 +7,7 @@ export default function TitleBar({
   maximized,
   settings,
   selection,
+  automaticModel,
   onSelectModel,
   modelDisabled,
   aiOnly,
@@ -36,6 +37,7 @@ export default function TitleBar({
         <ModelMenu
           settings={settings}
           selection={selection}
+          automaticModel={automaticModel}
           onSelect={onSelectModel}
           disabled={modelDisabled}
           aiOnly={aiOnly}

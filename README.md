@@ -1,4 +1,4 @@
-# 外贸回复助手 / Trade Reply 3.3.1
+# 外贸回复助手 / Trade Reply 3.3.3
 
 一个面向外贸业务的 **翻译与回复工具（Windows 桌面版与 Android 预览版）**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
 
@@ -23,9 +23,9 @@
 
 前往 [Releases](https://github.com/davzlcm/trade-reply-assistant/releases/latest) 下载最新版本：
 
-- **安装版（推荐）**：[TradeReplyAssistant-3.3.1-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/TradeReplyAssistant-3.3.1-x64-setup.exe)
-- **单文件便携版**：[TradeReplyAssistant-3.3.1-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/TradeReplyAssistant-3.3.1-portable.exe)
-- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.1/SHA256SUMS.txt)
+- **安装版（推荐）**：[TradeReplyAssistant-3.3.3-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/TradeReplyAssistant-3.3.3-x64-setup.exe)
+- **单文件便携版**：[TradeReplyAssistant-3.3.3-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/TradeReplyAssistant-3.3.3-portable.exe)
+- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.3/SHA256SUMS.txt)
 - **中文图片说明**：[使用说明.png](docs/使用说明.png)
 - **English Quick Start**：[Quick-Start-Guide.png](docs/Quick-Start-Guide.png)
 
@@ -68,6 +68,12 @@
 - 每个工作区最多保存 60 条历史记录；“清空”只影响当前工作区且不可撤销。
 - 卸载时可在 Windows“设置 → 应用”中卸载，或运行安装目录下的 `uninstall.exe`；勾选“删除应用数据”会一并清理设置与历史。
 
+### 真实服务商测试
+
+在应用的 API 配置页直接填写自己的测试密钥。Windows 使用 DPAPI，Android 使用系统 Keystore 保护保存的密钥。测试通过应用现有的翻译、邮件和消息入口使用已保存的密钥，建议只发送合成样例。报告只记录平台、服务商、模型 ID、耗时和错误码。使用独立且限额的测试密钥有助于控制费用。密钥由使用者留存在本机配置中。
+
+模型菜单的「自动选择 · 优先快速」仅在已配置的服务中选择。翻译优先使用已配置的机器翻译；邮件和消息优先使用已保留的快速 AI 模型。手动选过的模型可继续使用，可随时切回自动。长邮件优化将原文作为一封邮件发给当前模型，便于保留前后条件和统一称呼。
+
 ## 从源码构建
 
 环境要求：Windows x64、Node.js 22+、pnpm 10/11、Rust stable（推荐 MSVC 工具链）、Visual Studio C++ Build Tools、WebView2 Runtime。
@@ -102,7 +108,7 @@ release/             本地打包输出（已在 .gitignore 中忽略）
 
 ## Android 预览
 
-Android 预览版面向 Android 7.0 及以上的 ARM64 手机。安装包在 [GitHub Releases](https://github.com/davzlcm/trade-reply-assistant/releases) 提供。Android 版与 Windows 版共用 React 界面组件、Rust 服务调用和提示词。手机上提供翻译、邮件和消息三个工作区，支持 API 配置、模型切换、复制与本地历史。系统会保留各平台各自的设置，Android 的 API Key 由 Android Keystore 保护。
+Android 预览版面向 Android 7.0 及以上的 ARM64 手机。安装包在 [GitHub Releases](https://github.com/davzlcm/trade-reply-assistant/releases/tag/android-v3.3.0-preview.2) 提供。Android 版与 Windows 版共用 React 界面组件、Rust 服务调用和提示词。手机上提供翻译、邮件和消息三个工作区，支持 API 配置、模型切换、复制与本地历史。系统会保留各平台各自的设置，Android 的 API Key 由 Android Keystore 保护。
 
 - 在底部切换工作区，切换期间保留各工作区的草稿。输入栏支持粘贴，输入和输出语言可以在同一行切换。
 - 在右上角打开历史，可搜索原文或结果、按工作区筛选，点一条记录返回工作区。
@@ -122,7 +128,7 @@ pnpm android:apk
 
 - 稳定发布为 **Windows x64**，Android 目前为 **ARM64 内测**。
 - 可执行文件未签名，首次运行可能出现 SmartScreen 提示。
-- 每个服务只保存一套 API Key；翻译一次性返回，暂不逐字流式显示。
+- 每个服务只保存一套 API Key；翻译以完整结果返回。当前开发优先提高跨服务商的输出可靠性和邮件连贯性。
 - 无应用内代理设置；无自动更新与云同步。
 - 多显示器与不同 DPI 组合下的窗口/托盘位置尚未完整实机验证。
 

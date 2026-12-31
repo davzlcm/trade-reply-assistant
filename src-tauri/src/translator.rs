@@ -8,7 +8,7 @@ use crate::http::client;
 use crate::i18n::{tr, Lang};
 use crate::prompts;
 use crate::providers::provider_endpoint_lang;
-use crate::util::{format_count, snippet, utf16_len};
+use crate::util::{format_count, utf16_len};
 use regex::Regex;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use serde::{Deserialize, Serialize};
@@ -209,7 +209,7 @@ pub(crate) fn completion_endpoint_lang(
 }
 
 pub fn is_incomplete_finish(finish: &str) -> bool {
-    matches!(finish, "length" | "content_filter" | "error" | "refusal" | "pause")
+    matches!(finish, "length" | "content_filter" | "error" | "refusal" | "pause" | "tool_calls" | "function_call" | "tool_use")
 }
 
 fn max_tokens_too_large(message: &str) -> bool {
@@ -268,7 +268,7 @@ fn extract_message_content(content: Option<&Value>) -> String {
                     continue;
                 }
                 let kind = part.get("type").and_then(Value::as_str).unwrap_or("");
-                if matches!(kind, "reasoning" | "thinking" | "reasoning_content") {
+                if !matches!(kind, "" | "text" | "output_text") {
                     continue;
                 }
                 if let Some(text) = part.get("text").and_then(Value::as_str) {
@@ -392,11 +392,21 @@ async fn send_completion(
     } else {
         request.bearer_auth(api_key)
     };
-    let response = request
-        .json(payload)
-        .send()
-        .await
-        .map_err(|error| map_reqwest_error(&error, context, timeout_ms))?;
+    let request = request.json(payload);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let retry = request.try_clone();
+    let mut result = request.send().await;
+    if let (Some(retry), Err(error)) = (retry, &result) {
+        // Only repeat failures before the connection is established.
+        if error.is_connect() && !error.is_timeout() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if !remaining.is_zero() {
+                result = retry.timeout(remaining).send().await;
+            }
+        }
+    }
+    let response = result.map_err(|error| map_reqwest_error(&error, context, timeout_ms))?;
     let status = response.status().as_u16();
     let raw_text = response
         .text()
@@ -408,6 +418,35 @@ async fn send_completion(
         data,
         raw_text,
     })
+}
+
+fn add_reasoning_options(provider_id: &str, model: &str, body: &mut Value) {
+    let model = model.to_ascii_lowercase();
+    let model_name = model.rsplit('/').next().unwrap_or(&model);
+    let glm_requires_reasoning = model_name.starts_with("glm-5.3");
+    if provider_id == "deepseek" && matches!(model_name, "deepseek-flash" | "deepseek-chat") {
+        body["thinking"] = json!({ "type": "disabled" });
+    }
+    if provider_id == "glm" && !glm_requires_reasoning &&
+        (model_name.starts_with("glm-4.7") || model_name.starts_with("glm-5.1")) {
+        body["thinking"] = json!({ "type": "disabled" });
+    }
+    if provider_id == "openrouter" && !glm_requires_reasoning {
+        body["reasoning"] = json!({ "enabled": false });
+    }
+    if matches!(provider_id, "glm" | "openrouter") && glm_requires_reasoning {
+        let budget = body["max_tokens"].as_u64().unwrap_or_default();
+        body["max_tokens"] = json!(budget + 4096);
+    }
+}
+
+fn has_reasoning_without_answer(data: Option<&Value>) -> bool {
+    let Some(message) = data.and_then(|data| data.pointer("/choices/0/message")) else {
+        return false;
+    };
+    ["reasoning", "reasoning_content"].iter().any(|key| {
+        message.get(key).and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty())
+    }) || message.get("reasoning_details").and_then(Value::as_array).is_some_and(|parts| !parts.is_empty())
 }
 
 pub(crate) async fn request_completion(
@@ -453,12 +492,50 @@ pub(crate) async fn request_completion(
             object.insert("temperature".to_string(), json!(value));
         }
     }
+    add_reasoning_options(provider_id, model, &mut body);
 
-    let mut attempt =
-        send_completion(endpoint, api_key, &body, timeout_ms, &context, provider_id).await?;
+    let started = Instant::now();
     let mut adjustments = 0usize;
-    while !(200..300).contains(&attempt.status) && attempt.status == 400 && adjustments < 3 {
-        let info = extract_provider_error(attempt.data.as_ref(), &attempt.raw_text);
+    let mut retried_budget = false;
+    let mut reduced_budget = false;
+    let mut usage = None;
+    loop {
+        let remaining = Duration::from_millis(timeout_ms).saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Err(crate::errors::map_network_error_text("", "ETIMEDOUT", true, timeout_ms, &context));
+        }
+        let attempt = send_completion(endpoint, api_key, &body, remaining.as_millis().max(1) as u64, &context, provider_id).await?;
+        let token_field = if body.get("max_completion_tokens").is_some() { "max_completion_tokens" } else { "max_tokens" };
+        if (200..300).contains(&attempt.status) && !attempt.data.as_ref().and_then(|data| data.get("error")).is_some_and(|error| !error.is_null()) {
+            let mut result = parse_completion(&attempt, &context, provider_id)?;
+            usage = add_usage(usage, result.usage.take());
+            let current_budget = body[token_field].as_u64().unwrap_or_default();
+            let reasoning_only = result.reply.is_empty() && has_reasoning_without_answer(attempt.data.as_ref())
+                && matches!(result.finish.as_str(), "stop" | "");
+            if !retried_budget && !reduced_budget && (result.finish == "length" || reasoning_only) && current_budget < 16_384 {
+                retried_budget = true;
+                body[token_field] = json!(current_budget.saturating_mul(2).clamp(4096, 16_384));
+                continue;
+            }
+            if is_incomplete_finish(&result.finish) {
+                return Err(incomplete_result_error(&result.finish, &context));
+            }
+            result.usage = usage;
+            return Ok(result);
+        }
+
+        let mut info = extract_provider_error(attempt.data.as_ref(), &attempt.raw_text);
+        if !api_key.is_empty() {
+            info.message = info.message.replace(api_key, "[API key redacted]");
+        }
+        let status = if (200..300).contains(&attempt.status) {
+            info.code.parse::<u16>().ok().filter(|value| (400..600).contains(value)).unwrap_or(502)
+        } else {
+            attempt.status
+        };
+        if !matches!(status, 400 | 422) || adjustments >= 3 {
+            return Err(map_provider_error(status, &info, &context));
+        }
         let message = info.message.to_lowercase();
         let mut changed = false;
         if !anthropic
@@ -471,6 +548,12 @@ pub(crate) async fn request_completion(
                     changed = true;
                 }
             }
+        } else if let Some(field) = ["thinking", "reasoning"].into_iter().find(|field| {
+            body.get(*field).is_some() && (info.param == *field || message.contains(*field))
+                && ["support", "invalid", "unknown", "not allowed", "reject", "not permitted", "cannot", "does not allow"].iter().any(|term| message.contains(term))
+        }) {
+            body.as_object_mut().expect("completion payload object").remove(field);
+            changed = true;
         } else if message.contains("temperature")
             && (message.contains("support")
                 || message.contains("unsupported")
@@ -489,7 +572,9 @@ pub(crate) async fn request_completion(
                 "max_tokens"
             };
             if let Some(current) = body.get(field).and_then(Value::as_u64) {
-                let reduced = if current > 4096 {
+                let reduced = if current > 8192 {
+                    8192
+                } else if current > 4096 {
                     4096
                 } else if current > 2048 {
                     2048
@@ -501,32 +586,45 @@ pub(crate) async fn request_completion(
                 if reduced > 0 {
                     if let Some(object) = body.as_object_mut() {
                         object.insert(field.to_string(), json!(reduced));
+                        reduced_budget = true;
                         changed = true;
                     }
                 }
             }
         }
         if !changed {
-            break;
+            return Err(map_provider_error(status, &info, &context));
         }
         adjustments += 1;
-        attempt =
-            send_completion(endpoint, api_key, &body, timeout_ms, &context, provider_id).await?;
     }
+}
 
-    if !(200..300).contains(&attempt.status) {
-        let info = extract_provider_error(attempt.data.as_ref(), &attempt.raw_text);
-        return Err(map_provider_error(attempt.status, &info, &context));
-    }
+fn incomplete_result_error(finish: &str, context: &ErrorContext) -> AppError {
+    let locale = context.locale;
+    let hint = match finish {
+        "length" => tr(locale, "模型在输出额度用完前没有完成。可缩短输入或选用支持更长输出的模型。", "The model ran out of output tokens. Try shorter text or a model with a larger output limit."),
+        "content_filter" | "refusal" => tr(locale, "服务商停止了输出。请查看服务商的使用规则。", "The provider stopped the output. Check its usage rules."),
+        _ => tr(locale, "模型未正常完成正文，请重试或选择其他模型。", "The model did not complete the text. Retry or choose another model."),
+    };
+    AppError::new("INCOMPLETE_RESULT", tr(locale, "模型没有返回完整结果", "The model did not return a complete result"), 0)
+        .with_detail(format!("finish_reason: {finish}"))
+        .with_hint(hint)
+        .with_endpoint(&context.endpoint)
+        .with_provider(&context.provider_name)
+}
 
-    if anthropic {
+fn parse_completion(attempt: &RawAttempt, context: &ErrorContext, provider_id: &str) -> Result<CompletionResult, AppError> {
+    let locale = context.locale;
+    let endpoint = &context.endpoint;
+    let provider_name = &context.provider_name;
+
+    if is_anthropic(provider_id) {
         let data = attempt
             .data
             .as_ref()
             .ok_or_else(|| {
                 invalid_response_error(
                     attempt.status,
-                    &attempt.raw_text,
                     endpoint,
                     provider_name,
                     provider_id,
@@ -536,7 +634,6 @@ pub(crate) async fn request_completion(
         let content = extract_anthropic_content(data.get("content")).ok_or_else(|| {
             invalid_response_error(
                 attempt.status,
-                &attempt.raw_text,
                 endpoint,
                 provider_name,
                 provider_id,
@@ -561,7 +658,6 @@ pub(crate) async fn request_completion(
     else {
         return Err(invalid_response_error(
             attempt.status,
-            &attempt.raw_text,
             endpoint,
             provider_name,
             provider_id,
@@ -571,7 +667,6 @@ pub(crate) async fn request_completion(
     if choices.is_empty() {
         return Err(invalid_response_error(
             attempt.status,
-            &attempt.raw_text,
             endpoint,
             provider_name,
             provider_id,
@@ -579,24 +674,29 @@ pub(crate) async fn request_completion(
         ));
     }
     let choice = &choices[0];
-    let reply = clean_reply(&extract_message_content(
-        choice.pointer("/message/content"),
-    ));
+    let content = choice.pointer("/message/content").filter(|value| !value.is_null())
+        .or_else(|| choice.get("text"));
+    let reply = clean_reply(&extract_message_content(content));
     let finish = choice
         .get("finish_reason")
         .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+        .unwrap_or("");
+    let finish = if choice.get("error").is_some_and(|error| !error.is_null()) {
+        "error"
+    } else if choice.pointer("/message/refusal").and_then(Value::as_str).is_some_and(|text| !text.is_empty()) {
+        "refusal"
+    } else {
+        finish
+    };
     Ok(CompletionResult {
         reply,
-        finish,
+        finish: finish.to_string(),
         usage: extract_usage(attempt.data.as_ref()),
     })
 }
 
 fn invalid_response_error(
     status: u16,
-    raw_text: &str,
     endpoint: &str,
     provider_name: &str,
     provider_id: &str,
@@ -624,7 +724,6 @@ fn invalid_response_error(
         ),
         status,
     )
-    .with_detail(snippet(raw_text, 500))
     .with_hint(hint)
     .with_endpoint(endpoint)
     .with_provider(provider_name)
@@ -813,6 +912,12 @@ pub async fn test_connection_lang(
         locale,
     )
     .await?;
+    if result.reply.is_empty() {
+        return Err(AppError::new("EMPTY_RESULT", tr(locale,
+            "接口已响应，但模型没有生成测试正文。", "The endpoint replied, but the model returned no test text."), 0)
+            .with_provider(&name)
+            .with_endpoint(&endpoint));
+    }
     Ok(TestConnectionResult {
         ok: true,
         ms: started_at.elapsed().as_millis() as u64,
@@ -1062,25 +1167,53 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn incomplete_finish_reasons_mark_result_truncated() {
+    async fn incomplete_finish_reasons_are_rejected() {
         let server = start_mock(|_, _| {
             MockResponse::json(200, completion("A truncated translation", "length", None))
         })
         .await;
-        let result = translate("你好", "zh", "en", &settings(&server.base_url))
+        let error = translate("你好", "zh", "en", &settings(&server.base_url))
             .await
-            .unwrap();
-        assert!(result.truncated);
-        assert_eq!(result.finishes, vec!["length".to_string()]);
+            .unwrap_err();
+        assert_eq!(error.code, "INCOMPLETE_RESULT");
+        assert_eq!(server.requests.lock().unwrap().len(), 2);
 
         let server = start_mock(|_, _| {
             MockResponse::json(200, completion("Filtered translation", "content_filter", None))
         })
         .await;
-        let result = translate("你好", "zh", "en", &settings(&server.base_url))
+        let error = translate("你好", "zh", "en", &settings(&server.base_url))
             .await
-            .unwrap();
-        assert!(result.truncated);
+            .unwrap_err();
+        assert_eq!(error.code, "INCOMPLETE_RESULT");
+        assert_eq!(server.requests.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn openrouter_optional_reasoning_control_can_be_rejected_by_upstream() {
+        let server = start_mock(|request, count| {
+            let body = request.json();
+            if count == 1 {
+                assert_eq!(body["reasoning"]["enabled"], false);
+                MockResponse::json(422, json!({"error": {"message": "reasoning is not supported", "param": "reasoning"}}))
+            } else {
+                assert!(body.get("reasoning").is_none());
+                MockResponse::json(200, completion("In stock.", "stop", None))
+            }
+        }).await;
+        let mut config = settings(&server.base_url);
+        config.provider_id = "openrouter".into();
+        let result = translate("有现货。", "zh", "en", &config).await.unwrap();
+        assert_eq!(result.translation, "In stock.");
+        assert_eq!(server.requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn http_success_with_provider_error_is_not_a_completion_or_retried() {
+        let server = start_mock(|_, _| MockResponse::json(200, json!({"error": {"code": 429, "message": "Rate limited"}, "choices": []}))).await;
+        let error = translate("有现货。", "zh", "en", &settings(&server.base_url)).await.unwrap_err();
+        assert_eq!(error.code, "RATE_LIMIT");
+        assert_eq!(server.requests.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -1127,21 +1260,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn anthropic_max_tokens_stop_reason_marks_truncated() {
+    async fn anthropic_max_tokens_stop_reason_is_incomplete() {
         let server = start_mock(|_, _| {
             MockResponse::json(200, anthropic_completion("Claude partial", "max_tokens"))
         })
         .await;
-        let result = translate(
+        let error = translate(
             "你好",
             "zh",
             "en",
             &anthropic_settings(&server.base_url),
         )
         .await
-        .unwrap();
-        assert_eq!(result.finishes, vec!["length".to_string()]);
-        assert!(result.truncated);
+        .unwrap_err();
+        assert_eq!(error.code, "INCOMPLETE_RESULT");
     }
 
     #[tokio::test]
@@ -1219,9 +1351,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_connection_uses_a_tiny_request_and_accepts_empty_content() {
+    async fn test_connection_uses_a_tiny_request_and_rejects_empty_content() {
         let server = start_mock(|_, _| MockResponse::json(200, completion("   ", "stop", None))).await;
-        let result = test_connection(
+        let error = test_connection(
             &server.base_url,
             "sk-test",
             "test-model",
@@ -1229,8 +1361,8 @@ mod tests {
             Some("测试服务"),
         )
         .await
-        .unwrap();
-        assert_eq!(result.reply, "");
+        .unwrap_err();
+        assert_eq!(error.code, "EMPTY_RESULT");
         let requests = server.requests.lock().unwrap();
         assert_eq!(requests[0].json()["max_tokens"], 32);
         assert_eq!(requests[0].json()["temperature"], 0.0);

@@ -38,6 +38,8 @@ pub struct SettingsState {
     pub version: u32,
     pub providers: BTreeMap<String, ProviderState>,
     pub active_selection: ActiveSelection,
+    #[serde(default)]
+    pub automatic_model: bool,
 }
 
 #[derive(Debug)]
@@ -96,6 +98,7 @@ pub fn default_state() -> SettingsState {
         version: 2,
         providers,
         active_selection: default_selection(),
+        automatic_model: true,
     }
 }
 
@@ -313,6 +316,7 @@ fn state_from_value(parsed: &Value) -> SettingsState {
                 provider: provider_id,
                 model: models[0].clone(),
             };
+            state.automatic_model = false;
         }
         return state;
     }
@@ -359,6 +363,8 @@ fn state_from_value(parsed: &Value) -> SettingsState {
         };
         if is_selection_available(&state, &candidate) {
             state.active_selection = candidate;
+            // Preserve choices recorded by earlier versions that had no automatic mode.
+            state.automatic_model = object.get("automaticModel").and_then(Value::as_bool).unwrap_or(false);
         }
     }
     if !is_selection_available(&state, &state.active_selection) {
@@ -435,6 +441,7 @@ impl SettingsStore {
         json!({
             "version": 2,
             "providers": Value::Object(providers),
+            "automaticModel": self.state.automatic_model,
             "activeSelection": {
                 "provider": self.state.active_selection.provider,
                 "model": self.state.active_selection.model
@@ -601,6 +608,7 @@ impl SettingsStore {
 
         if !is_selection_available(&next, &next.active_selection) {
             next.active_selection = fallback_selection(&next);
+            next.automatic_model = true;
         }
 
         let previous = self.state.clone();
@@ -636,6 +644,9 @@ impl SettingsStore {
                 400,
             ));
         };
+        if object.get("automatic").and_then(Value::as_bool) == Some(true) {
+            return self.persist_selection(self.state.active_selection.clone(), true, lang);
+        }
         let provider_id = object.get("provider").and_then(Value::as_str).unwrap_or("");
         let Some(definition) = provider_def(provider_id) else {
             return Err(AppError::new(
@@ -695,8 +706,13 @@ impl SettingsStore {
                 model,
             }
         };
+        self.persist_selection(next_selection, false, lang)
+    }
+
+    fn persist_selection(&mut self, selection: ActiveSelection, automatic: bool, lang: Lang) -> Result<Value, AppError> {
         let previous = self.state.clone();
-        self.state.active_selection = next_selection;
+        self.state.active_selection = selection;
+        self.state.automatic_model = automatic;
         if let Err(error) = self.persist_lang(lang) {
             self.state = previous;
             return Err(AppError::new(
@@ -1329,6 +1345,7 @@ mod tests {
             .set_active_selection(&json!({ "provider": "deepseek", "model": "deepseek-chat" }))
             .unwrap();
         assert_eq!(saved["activeSelection"]["model"], "deepseek-chat");
+        assert_eq!(saved["automaticModel"], false);
         assert_eq!(
             store
                 .set_active_selection(&json!({ "provider": "free" }))
@@ -1336,6 +1353,10 @@ mod tests {
                 .code,
             "UNKNOWN_PROVIDER"
         );
+        let automatic = store.set_active_selection(&json!({ "automatic": true })).unwrap();
+        assert_eq!(automatic["automaticModel"], true);
+        let reloaded = SettingsStore::open(store.user_data_path.clone(), false);
+        assert_eq!(reloaded.public_settings()["automaticModel"], true);
     }
 
     #[test]

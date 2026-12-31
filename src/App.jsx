@@ -14,13 +14,18 @@ import EmailModeMenu, { MobileEmailModeMenu } from './components/EmailModeMenu.j
 import { Icon } from './components/Icons.jsx'
 import { formatErrorText } from './components/ErrorDetails.jsx'
 import { LANGUAGE_BY_CODE, MAX_INPUT_CHARS } from './lib/languages.js'
-import { DEFAULT_SELECTION, PROVIDER_BY_ID, isAiProvider, providerDisplayName } from './lib/providers.js'
+import { PROVIDER_BY_ID, isAiProvider, providerDisplayName, workspaceModel } from './lib/providers.js'
 import { EMAIL_MODE_BY_ID, DEFAULT_EMAIL_MODE } from './lib/email.js'
 import { detectLanguage } from './lib/detectLanguage.js'
 import { defaultWorkspaceLangs, loadHistory, loadMobileSessions, loadPrefs, normalizeZoom, saveHistory, saveMobileSessions, savePrefs, stepZoom, MAX_HISTORY } from './lib/storage.js'
 import { setDocumentUiLanguage, tr, WORKSPACE_DEFAULT_LANGS } from './lib/i18n.js'
 
 const WORKSPACES = ['translate', 'email', 'message']
+
+function hasUnprocessedInput(draft, savedSource, attemptedSource) {
+  const text = draft?.trim()
+  return Boolean(text && text !== savedSource?.trim() && text !== attemptedSource?.trim())
+}
 
 function createId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
@@ -79,12 +84,14 @@ export default function App({ initialTheme, mobile = false }) {
     if (mobile && appRef.current) return installMobileScrollIndicator(appRef.current)
   }, [mobile])
 
-  const activeSelection = settings?.activeSelection || DEFAULT_SELECTION
   const uiLang = prefs.uiLanguage === 'en' ? 'en' : 'zh'
   const workspace = WORKSPACES.includes(prefs.workspace) ? prefs.workspace : 'translate'
   const isEmail = workspace === 'email'
   const isMessage = workspace === 'message'
   const isAiWorkspace = isEmail || isMessage
+  const activeSelection = workspaceModel(settings, isAiWorkspace)
+  const automaticModel = settings?.automaticModel === true
+    || (isAiWorkspace && !isAiProvider(settings?.activeSelection?.provider))
   const emailMode = EMAIL_MODE_BY_ID[prefs.emailMode] ? prefs.emailMode : DEFAULT_EMAIL_MODE
   const { sourceLang, targetLang } = pairFor(prefs, workspace)
   const workspaceHistory = useMemo(
@@ -363,7 +370,7 @@ export default function App({ initialTheme, mobile = false }) {
           const message = response.error?.message || tr(uiLang, '翻译失败，请稍后重试', 'Translation failed. Please try again later.')
           setPending(null)
           setError({ request, message, error: response.error || { message } })
-          showToast(message, 'error')
+          if (!mobile) showToast(message, 'error')
           return
         }
 
@@ -402,12 +409,12 @@ export default function App({ initialTheme, mobile = false }) {
             hint: tr(uiLang, '请重试；如果问题持续，请重启应用。', 'Try again. If the problem persists, restart the app.'),
           },
         })
-        showToast(message, 'error')
+        if (!mobile) showToast(message, 'error')
       } finally {
         setBusy(false)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, busy, mobile, settings, showToast, uiLang],
   )
 
   const runEmailOptimize = useCallback(
@@ -478,7 +485,7 @@ export default function App({ initialTheme, mobile = false }) {
           const message = response.error?.message || tr(uiLang, '邮件优化失败，请稍后重试', 'Email optimization failed. Please try again later.')
           setPending(null)
           setError({ request, message, error: response.error || { message } })
-          showToast(message, 'error')
+          if (!mobile) showToast(message, 'error')
           return
         }
 
@@ -518,12 +525,12 @@ export default function App({ initialTheme, mobile = false }) {
             hint: tr(uiLang, '请重试；如果问题持续，请重启应用。', 'Try again. If the problem persists, restart the app.'),
           },
         })
-        showToast(message, 'error')
+        if (!mobile) showToast(message, 'error')
       } finally {
         setBusy(false)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, prefs, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, busy, mobile, prefs, settings, showToast, uiLang],
   )
 
   const runMessageReply = useCallback(
@@ -588,7 +595,7 @@ export default function App({ initialTheme, mobile = false }) {
           const message = response.error?.message || tr(uiLang, '消息回复失败，请稍后重试', 'Message reply failed. Please try again later.')
           setPending(null)
           setError({ request, message, error: response.error || { message } })
-          showToast(message, 'error')
+          if (!mobile) showToast(message, 'error')
           return
         }
 
@@ -627,12 +634,12 @@ export default function App({ initialTheme, mobile = false }) {
             hint: tr(uiLang, '请重试；如果问题持续，请重启应用。', 'Try again. If the problem persists, restart the app.'),
           },
         })
-        showToast(message, 'error')
+        if (!mobile) showToast(message, 'error')
       } finally {
         setBusy(false)
       }
     },
-    [activeSelection.model, activeSelection.provider, busy, prefs, settings, showToast, uiLang],
+    [activeSelection.model, activeSelection.provider, busy, mobile, prefs, settings, showToast, uiLang],
   )
 
   const handleGenerate = useCallback(() => {
@@ -826,15 +833,15 @@ export default function App({ initialTheme, mobile = false }) {
   }
 
   const requestMobileNew = () => {
-    if (draft.trim() && draft !== activeItem?.sourceText) setMobileDiscard({ kind: 'new' })
+    if (hasUnprocessedInput(draft, activeItem?.sourceText, error?.request?.text)) setMobileDiscard({ kind: 'new' })
     else handleNew()
   }
 
   const requestMobileHistory = (item) => {
     const itemKind = kindOf(item)
-    const session = itemKind === workspace ? { draft, activeId } : mobileSessions.current[itemKind]
+    const session = itemKind === workspace ? { draft, activeId, error } : mobileSessions.current[itemKind]
     const previous = history.find((entry) => entry.id === session?.activeId)
-    if (session?.draft.trim() && session.draft !== previous?.sourceText) {
+    if (hasUnprocessedInput(session?.draft, previous?.sourceText, session?.error?.request?.text)) {
       setMobileDiscard({ kind: 'history', id: item.id })
     } else {
       handleSelect(item.id)
@@ -971,6 +978,7 @@ export default function App({ initialTheme, mobile = false }) {
         maximized={maximized}
         settings={settings}
         selection={activeSelection}
+        automaticModel={automaticModel}
         onSelectModel={handleModelSelect}
         modelDisabled={busy || settings === null}
         aiOnly={isAiWorkspace}
@@ -1004,7 +1012,8 @@ export default function App({ initialTheme, mobile = false }) {
               <>
                 <div className="mobile-workspace-actions">
                   <ModelMenu settings={settings} selection={activeSelection} onSelect={handleModelSelect}
-                    disabled={busy || settings === null} aiOnly={isAiWorkspace} mobile uiLang={uiLang} />
+                    disabled={busy || settings === null} aiOnly={isAiWorkspace} automaticModel={automaticModel}
+                    mobile uiLang={uiLang} />
                   <button type="button" className="mobile-new" disabled={busy}
                     onClick={requestMobileNew} data-testid="new-translation">
                     <Icon name="plus" size={20} />
@@ -1096,9 +1105,9 @@ export default function App({ initialTheme, mobile = false }) {
       {mobileDiscard && (
         <ConfirmDialog
           mobile
-          title={tr(uiLang, '放弃未发送的草稿？', 'Discard unsent draft?')}
-          description={tr(uiLang, '继续后，这段未发送的内容会被替换。', 'Continuing will replace this unsent text.')}
-          confirmLabel={tr(uiLang, '放弃草稿', 'Discard draft')}
+          title={tr(uiLang, '替换尚未生成结果的文字？', 'Replace text without a result?')}
+          description={tr(uiLang, '继续会替换当前输入。已生成的历史记录会保留。', 'Continuing will replace the current input. Existing history is kept.')}
+          confirmLabel={tr(uiLang, '替换输入', 'Replace input')}
           cancelLabel={tr(uiLang, '继续编辑', 'Keep editing')}
           danger
           onConfirm={() => {

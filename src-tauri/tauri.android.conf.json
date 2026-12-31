@@ -1,8 +1,9 @@
 {
   "identifier": "com.tradereply.mobile",
+  "version": "3.3.0",
   "app": {
     "windows": [{ "label": "main", "title": "外贸回复助手" }],
     "security": { "capabilities": ["android"] }
   },
-  "bundle": { "targets": "all", "android": { "versionCode": 3003007 } }
+  "bundle": { "targets": "all", "android": { "versionCode": 3003009 } }
 }

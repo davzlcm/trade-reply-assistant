@@ -25,6 +25,7 @@ fn separators() -> &'static Vec<Regex> {
             Regex::new(r"\n{2,}").expect("valid separator"),
             Regex::new(r"\n").expect("valid separator"),
             Regex::new(r##"[。！？!?]+[”’"'）)\]】》]*"##).expect("valid separator"),
+            Regex::new(r##"\.[”’"')\]]*\s+"##).expect("valid separator"),
             Regex::new(r"[，,；;：:]+").expect("valid separator"),
             Regex::new(r"\s+").expect("valid separator"),
         ]

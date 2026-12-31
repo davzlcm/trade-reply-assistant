@@ -18,11 +18,21 @@ try {
   })
   await page.addInitScript(() => {
     const glm = { provider: 'glm', model: 'glm-4.7' }
-    const settings = { activeSelection: glm, providers: { glm: { hasApiKey: true, models: [glm.model] } } }
+    const settings = { activeSelection: glm, automaticModel: true, providers: {
+      deepl: { hasApiKey: true, models: [] },
+      glm: { hasApiKey: true, models: [glm.model] },
+      deepseek: { hasApiKey: true, models: ['deepseek-v4-pro', 'deepseek-flash'] },
+    } }
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args) => {
-        if (command === 'settings_get') return { ok: true, settings }
-        if (command === 'app_version') return '3.3.1'
+        if (command === 'settings_get') return { ok: true, settings: structuredClone(settings) }
+        if (command === 'settings_set_active') {
+          const { provider, model, automatic } = args.payload
+          settings.automaticModel = automatic === true
+          if (!automatic) settings.activeSelection = { provider, model }
+          return { ok: true, settings: structuredClone(settings) }
+        }
+        if (command === 'app_version') return '3.3.0'
         if (command === 'app_set_language') return true
         if (command === 'clipboard_write') return Boolean(args.text)
         if (command === 'settings_save') {
@@ -30,7 +40,7 @@ try {
             settings.providers[id] = { baseUrl: value.baseUrl, models: value.models, region: value.region,
               hasApiKey: !value.clearKey && Boolean(value.apiKey || settings.providers[id]?.hasApiKey) }
           }
-          return { ok: true, settings }
+          return { ok: true, settings: structuredClone(settings) }
         }
         if (command === 'settings_test') return args.payload.model === 'anthropic/test-model'
           ? { ok: false, error: { message: '测试模型不可用' } }
@@ -44,7 +54,9 @@ try {
           return { ok: true, models }
         }
         if (command === 'translate_run') return { ok: true, result: { translation: 'Translation result' } }
-        if (command === 'email_optimize_run') return { ok: true, result: { optimizedText: 'Email result' } }
+        if (command === 'email_optimize_run') return args.payload.text === 'Temporary test failure'
+          ? { ok: false, error: { code: 'INCOMPLETE_RESULT', message: 'Test incomplete response' } }
+          : { ok: true, result: { optimizedText: 'Email result' } }
         if (command === 'message_reply_run') return { ok: true, result: { replyText: 'Reply result' } }
         throw new Error(`Unexpected Android command: ${command}`)
       },
@@ -57,6 +69,8 @@ try {
   assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /maximum-scale=1, user-scalable=no/)
   assert.equal(await page.getByTestId('swap-languages').evaluate((button) => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)')
   const editor = page.getByTestId('composer-input')
+  const modelTrigger = page.getByTestId('model-switcher')
+  await modelTrigger.getByText('DeepL', { exact: true }).waitFor()
   const editorHeight = (await editor.boundingBox()).height
   const editorTop = (await editor.boundingBox()).y
   const panelHeight = (await page.locator('.composer-panel').boundingBox()).height
@@ -67,6 +81,17 @@ try {
     assert.equal((await page.locator('.composer-panel').boundingBox()).height, panelHeight)
     assert.equal(await page.getByTestId('mobile-send').locator('svg').count(), 0)
     if (workspace === 'email') {
+      await modelTrigger.getByText('deepseek-flash', { exact: true }).waitFor()
+      await modelTrigger.click()
+      assert.equal(await page.getByTestId('model-automatic').getAttribute('aria-selected'), 'true')
+      await page.locator('[data-testid="model-option"][data-provider="glm"]').click()
+      await modelTrigger.getByText('glm-4.7', { exact: true }).waitFor()
+      await page.getByTestId('workspace-message').click()
+      await modelTrigger.getByText('glm-4.7', { exact: true }).waitFor()
+      await page.getByTestId('workspace-email').click()
+      await modelTrigger.click()
+      await page.getByTestId('model-automatic').click()
+      await modelTrigger.getByText('deepseek-flash', { exact: true }).waitFor()
       const mode = page.getByTestId('email-mode-trigger')
       assert.equal(await mode.locator('svg').count(), 0)
       const menu = page.getByTestId('email-mode-menu')
@@ -104,7 +129,12 @@ try {
   await page.getByRole('button', { name: '继续编辑' }).click()
   assert.equal(await editor.inputValue(), '未发送的邮件')
   await page.getByTestId('new-translation').click()
-  await page.getByRole('button', { name: '放弃草稿' }).click()
+  await page.getByRole('button', { name: '替换输入' }).click()
+  assert.equal(await editor.inputValue(), '')
+  await editor.fill('Temporary test failure')
+  await page.getByTestId('mobile-send').click()
+  await page.getByTestId('result-error').waitFor()
+  await page.getByTestId('new-translation').click()
   assert.equal(await editor.inputValue(), '')
 
   for (const [workspace, expected] of [
@@ -113,7 +143,7 @@ try {
     ['message', 'Reply result'],
   ]) {
     await page.getByTestId(`workspace-${workspace}`).click()
-    await editor.fill('客户需要报价')
+    await editor.fill('客户需要报价 \n')
     await page.getByTestId('mobile-send').click()
     const result = page.getByTestId('result-text')
     await result.waitFor()
@@ -124,6 +154,10 @@ try {
       await result.evaluate((text) => getComputedStyle(text).fontSize))
     const [editorBox, resultBox] = await Promise.all([editor.boundingBox(), result.boundingBox()])
     assert.ok(resultBox.y >= editorBox.y + editorBox.height, 'the result follows the editor vertically')
+    if (workspace === 'email') {
+      await page.getByTestId('new-translation').click()
+      assert.equal(await editor.inputValue(), '', 'a generated email with trailing whitespace can be cleared directly')
+    }
   }
 
   await page.setViewportSize({ width: 360, height: 430 })

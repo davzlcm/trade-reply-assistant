@@ -10,6 +10,7 @@ function isSameSelection(a, b) {
 export default function ModelMenu({
   settings,
   selection,
+  automaticModel = false,
   onSelect,
   disabled = false,
   aiOnly = false,
@@ -82,12 +83,22 @@ export default function ModelMenu({
           data-testid="model-menu"
         >
           <div className="menu-scroll model-menu-scroll">
+            {configuredProviders.length > 0 && (
+              <div className="model-group">
+                <button type="button" role="option" aria-selected={automaticModel}
+                  className={`menu-option model-option model-option-child${automaticModel ? ' is-selected' : ''}`}
+                  onClick={(event) => choose({ automatic: true }, event)} data-testid="model-automatic">
+                  <span className="model-option-copy"><strong>{tr(uiLang, '自动选择 · 优先快速', 'Automatic · prefer fast models')}</strong></span>
+                  {automaticModel && <Icon name="check" size={15} strokeWidth={1.8} />}
+                </button>
+              </div>
+            )}
             {configuredProviders.map((definition) => {
               const providerSettings = settings.providers[definition.id]
               if (isDedicatedProvider(definition.id)) {
                 const model = fixedModelFor(definition.id)
                 const candidate = { provider: definition.id, model }
-                const selected = isSameSelection(selection, candidate)
+                const selected = !automaticModel && isSameSelection(selection, candidate)
                 return (
                   <div className="model-group" key={definition.id}>
                     <button
@@ -112,7 +123,7 @@ export default function ModelMenu({
                 <div className="model-group" key={definition.id}>
                   {providerSettings.models.map((model) => {
                     const candidate = { provider: definition.id, model }
-                    const selected = isSameSelection(selection, candidate)
+                    const selected = !automaticModel && isSameSelection(selection, candidate)
                     return (
                       <button
                         key={`${definition.id}-${model}`}

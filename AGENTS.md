@@ -1,10 +1,10 @@
-# AGENTS.md — 外贸回复助手 3.3.1
+# AGENTS.md — 外贸回复助手 3.3.3
 
 本文件供编码代理（Codex 等）快速了解项目；接手交接请先阅读 `CODEX_HANDOFF.md`，面向用户的完整说明见 `README.md`。
 
 ## 项目概述
 
-- **外贸回复助手 / Trade Reply 3.3.1**：Windows 10/11 x64 桌面应用，技术栈 **Tauri 2 + React + Rust**；公开仓库 <https://github.com/davzlcm/trade-reply-assistant>。
+- **外贸回复助手 / Trade Reply 3.3.3**：Windows 10/11 x64 桌面应用，技术栈 **Tauri 2 + React + Rust**；公开仓库 <https://github.com/davzlcm/trade-reply-assistant>。
 - 工作区：**翻译 / 邮件 / 消息**；机器翻译为 DeepL、微软翻译、谷歌翻译；AI 服务商为 DeepSeek、GLM、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter、自定义接口。
 - 邮件和消息工作区仅支持 AI 模型；每个服务最多 3 个保留模型；提示词集中在 `shared/prompts.json`。
 - 界面支持中文 / English；历史记录按工作区本地保存；API Key 用 Windows DPAPI 加密。
@@ -20,6 +20,8 @@
 - **iOS**：独立记录手机适配、模拟器验证和发布任务，待该平台子项启动后执行。
 
 单平台任务默认只运行该平台的构建和测试。共享业务逻辑有变更时先运行对应单元测试；如果确实需要启动另一个平台做回归，先说明具体影响和测试范围。
+
+当前优先维护已有翻译、邮件和消息流程。流式输出从本期开发计划移除，WPF 计划已取消。
 
 ## 常用命令
 

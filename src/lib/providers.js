@@ -13,6 +13,19 @@ export const DEDICATED_MODELS = Object.freeze({
 
 export const DEFAULT_SELECTION = Object.freeze({ provider: 'deepl', model: 'DeepL' })
 
+// Prioritize known quick models when they are already configured and kept locally.
+const QUICK_AI_MODELS = [
+  ['deepseek', 'deepseek-flash'],
+  ['deepseek', 'deepseek-chat'],
+  ['google', 'gemini-2.5-flash-lite'],
+  ['google', 'gemini-2.5-flash'],
+  ['qwen', 'qwen-turbo'],
+  ['openai', 'gpt-4o-mini'],
+  ['openrouter', 'deepseek/deepseek-v4-flash'],
+  ['openrouter', 'google/gemini-2.5-flash-lite'],
+  ['openrouter', 'google/gemini-2.5-flash'],
+].map(([provider, model]) => ({ provider, model }))
+
 export function isDedicatedProvider(providerId) {
   return Object.prototype.hasOwnProperty.call(DEDICATED_MODELS, providerId)
 }
@@ -27,6 +40,30 @@ export function isSelectionReady(settings, selection) {
   if (!provider?.hasApiKey) return false
   if (isDedicatedProvider(selection.provider)) return true
   return Array.isArray(provider.models) && provider.models.includes(selection.model)
+}
+
+export function workspaceModel(settings, aiOnly) {
+  const saved = settings?.activeSelection
+  if (settings?.automaticModel !== true && isSelectionReady(settings, saved)
+      && (!aiOnly || isAiProvider(saved.provider))) {
+    return saved
+  }
+
+  if (!aiOnly) {
+    const machine = Object.keys(DEDICATED_MODELS).find((provider) => settings?.providers?.[provider]?.hasApiKey)
+    if (machine) return { provider: machine, model: fixedModelFor(machine) }
+  }
+
+  const quick = QUICK_AI_MODELS.find((selection) => isSelectionReady(settings, selection))
+  if (quick) return quick
+
+  for (const { id } of PROVIDERS) {
+    const configured = settings?.providers?.[id]
+    if (isAiProvider(id) && configured?.hasApiKey && configured.models?.length) {
+      return { provider: id, model: configured.models[0] }
+    }
+  }
+  return DEFAULT_SELECTION
 }
 
 export function providerDisplayName(provider, lang = 'zh') {

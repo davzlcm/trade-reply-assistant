@@ -13,10 +13,13 @@ use crate::providers::{
 use crate::settings::normalize_region_lang;
 use crate::translator::{test_connection_lang, translate};
 use crate::util::utf16_len;
-use crate::{quit_app, show_main_window, AppState};
+#[cfg(desktop)]
+use crate::{quit_app, show_main_window};
+use crate::AppState;
 use serde_json::{json, Value};
-use tauri::window::Color;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+#[cfg(desktop)]
+use tauri::{window::Color, WebviewWindow};
+use tauri::{AppHandle, Manager};
 
 fn failure(error: AppError) -> Value {
     json!({ "ok": false, "error": error })
@@ -42,13 +45,15 @@ fn payload_string<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 #[tauri::command]
-pub fn settings_get(state: State<'_, AppState>) -> Value {
+pub async fn settings_get(app: AppHandle) -> Value {
+    let state = app.state::<AppState>();
     let store = lock_store(&state);
     json!({ "ok": true, "settings": store.public_settings() })
 }
 
 #[tauri::command]
-pub fn settings_save(state: State<'_, AppState>, payload: Value) -> Value {
+pub async fn settings_save(app: AppHandle, payload: Value) -> Value {
+    let state = app.state::<AppState>();
     let locale = Lang::from_payload(&payload);
     let mut store = lock_store(&state);
     match store.save_lang(&payload, locale) {
@@ -58,7 +63,8 @@ pub fn settings_save(state: State<'_, AppState>, payload: Value) -> Value {
 }
 
 #[tauri::command]
-pub fn settings_set_active(state: State<'_, AppState>, payload: Value) -> Value {
+pub async fn settings_set_active(app: AppHandle, payload: Value) -> Value {
+    let state = app.state::<AppState>();
     let locale = Lang::from_payload(&payload);
     let mut store = lock_store(&state);
     match store.set_active_selection_lang(&payload, locale) {
@@ -420,11 +426,13 @@ pub async fn message_reply_run(app: AppHandle, payload: Option<Value>) -> Value 
     outcome.unwrap_or_else(failure)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_minimize(window: WebviewWindow) -> bool {
     window.minimize().is_ok()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_toggle_maximize(window: WebviewWindow) -> bool {
     if window.is_maximized().unwrap_or(false) {
@@ -434,26 +442,31 @@ pub fn window_toggle_maximize(window: WebviewWindow) -> bool {
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_close(window: WebviewWindow) -> bool {
     window.close().is_ok()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_is_maximized(window: WebviewWindow) -> bool {
     window.is_maximized().unwrap_or(false)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_is_minimized(window: WebviewWindow) -> bool {
     window.is_minimized().unwrap_or(false)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_is_visible(window: WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_unminimize(window: WebviewWindow) -> bool {
     window.unminimize().is_ok()
@@ -469,6 +482,7 @@ fn bounded_zoom(scale: f64) -> Option<f64> {
     Some(scale.clamp(MIN_ZOOM, MAX_ZOOM))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_set_zoom(window: WebviewWindow, scale: f64) -> bool {
     let Some(scale) = bounded_zoom(scale) else {
@@ -477,6 +491,7 @@ pub fn window_set_zoom(window: WebviewWindow, scale: f64) -> bool {
     window.set_zoom(scale).is_ok()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn window_set_size(window: WebviewWindow, width: f64, height: f64) -> bool {
     if !width.is_finite() || !height.is_finite() {
@@ -502,6 +517,7 @@ fn theme_background(theme: &str, tone: &str) -> (u8, u8, u8) {
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn theme_set(window: WebviewWindow, theme: String, tone: Option<String>) -> bool {
     let (red, green, blue) = theme_background(&theme, tone.as_deref().unwrap_or("warm"));
@@ -516,87 +532,102 @@ pub fn app_version(app: AppHandle) -> String {
 }
 
 #[tauri::command]
-pub fn app_set_language(app: AppHandle, window: WebviewWindow, lang: String) -> bool {
+pub async fn app_set_language(app: AppHandle, lang: String) -> bool {
     let language = Lang::from_code(Some(&lang));
     let state = app.state::<AppState>();
     *state
         .language
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = language;
-    let title = tr(language, "外贸回复助手", "Trade Reply");
-    let _ = window.set_title(&title);
-    if let Some(tray_window) = app.get_webview_window("tray-menu") {
-        let _ = tray_window.set_title(&title);
-    }
-    if let Some(tray) = state
-        .tray
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .as_ref()
+    #[cfg(desktop)]
     {
-        let _ = tray.set_tooltip(Some(title.as_str()));
+        let title = tr(language, "外贸回复助手", "Trade Reply");
+        for label in ["main", "tray-menu"] {
+            if let Some(window) = app.get_webview_window(label) {
+                let _ = window.set_title(&title);
+            }
+        }
+        if let Some(tray) = state.tray.lock().unwrap_or_else(|error| error.into_inner()).as_ref() {
+            let _ = tray.set_tooltip(Some(title.as_str()));
+        }
     }
     true
 }
 
 #[tauri::command]
-pub fn app_open_external(url: String) -> bool {
+pub async fn app_open_external(url: String) -> bool {
     let Ok(parsed) = url::Url::parse(&url) else {
         return false;
     };
     if parsed.scheme() != "https" {
         return false;
     }
-    open::that(parsed.to_string()).is_ok()
+    #[cfg(desktop)]
+    return open::that(parsed.to_string()).is_ok();
+    #[cfg(target_os = "android")]
+    return crate::android::platform_call::<Value>("openExternal", json!({"text": parsed.as_str()})).is_ok();
 }
 
 #[tauri::command]
-pub fn clipboard_write(text: String) -> bool {
+pub async fn clipboard_write(text: String) -> bool {
     let length = utf16_len(&text);
     if text.is_empty() || length > 200_000 {
         return false;
     }
-    arboard::Clipboard::new()
+    #[cfg(desktop)]
+    return arboard::Clipboard::new()
         .and_then(|mut clipboard| clipboard.set_text(text))
-        .is_ok()
+        .is_ok();
+    #[cfg(target_os = "android")]
+    return crate::android::platform_call::<Value>("writeClipboard", json!({"text": text})).is_ok();
 }
 
 #[tauri::command]
-pub fn clipboard_read() -> String {
-    arboard::Clipboard::new()
+pub async fn clipboard_read() -> String {
+    #[cfg(desktop)]
+    return arboard::Clipboard::new()
         .and_then(|mut clipboard| clipboard.get_text())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    #[cfg(target_os = "android")]
+    return crate::android::platform_call::<Value>("readClipboard", ())
+        .ok().and_then(|result| result["text"].as_str().map(str::to_owned)).unwrap_or_default();
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn app_quit(app: AppHandle) -> bool {
     quit_app(&app);
     true
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn tray_menu_preview(app: AppHandle) -> bool {
     crate::preview_tray_menu(&app)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn tray_menu_show(app: AppHandle) -> bool {
     show_main_window(&app);
     true
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn tray_menu_hide(app: AppHandle) -> bool {
     crate::hide_tray_menu(&app);
     true
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn tray_menu_quit(app: AppHandle) -> bool {
     quit_app(&app);
     true
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn tray_icon_rect(app: AppHandle) -> Option<Value> {
     if std::env::var_os("TRADE_REPLY_TRAY_MENU_PREVIEW").is_none() {

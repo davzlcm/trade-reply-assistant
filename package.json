@@ -9,11 +9,13 @@
   "scripts": {
     "dev": "vite",
     "start": "tauri dev",
+    "android:apk": "node scripts/build-android-apk.mjs",
     "build": "vite build",
     "tauri": "tauri",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:all": "cargo test --manifest-path src-tauri/Cargo.toml && pnpm test:e2e",
     "test:e2e": "tauri build --debug --no-bundle && node scripts/e2e.mjs",
+    "test:android-ui": "node scripts/test-android-ui.mjs",
     "test:packaged": "node scripts/smoke-packaged.mjs",
     "pack": "tauri build && node scripts/finalize-release.mjs"
   },

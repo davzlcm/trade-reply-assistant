@@ -471,6 +471,11 @@ pub fn map_reqwest_error(
     let detail = error_chain_text(error);
     let technical = if timed_out {
         "ETIMEDOUT".to_string()
+    } else if std::iter::successors(std::error::Error::source(error), |source| source.source())
+        .filter_map(|source| source.downcast_ref::<std::io::Error>())
+        .any(|source| source.kind() == std::io::ErrorKind::ConnectionRefused)
+    {
+        "ECONNREFUSED".to_string()
     } else {
         detail.clone()
     };

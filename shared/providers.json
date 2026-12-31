@@ -56,6 +56,20 @@
     "hintEn": "An API key is required to sync the model list. Available models depend on what DeepSeek returns."
   },
   {
+    "id": "glm",
+    "name": "GLM（智谱）",
+    "nameEn": "GLM (Zhipu AI)",
+    "shortName": "GLM",
+    "shortNameEn": "GLM",
+    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "description": "智谱 BigModel 开放平台，使用 API Key 调用 GLM 系列模型。",
+    "descriptionEn": "Official Zhipu BigModel API for calling GLM models with an API key.",
+    "docsUrl": "https://docs.bigmodel.cn/cn/api/introduction",
+    "keyUrl": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+    "hint": "如果接口未返回模型列表，可选择内置官方模型或手动输入完整模型 ID。",
+    "hintEn": "If the endpoint does not return a model list, select a model from the built-in catalog or enter its full ID."
+  },
+  {
     "id": "openai",
     "name": "ChatGPT",
     "nameEn": "ChatGPT",

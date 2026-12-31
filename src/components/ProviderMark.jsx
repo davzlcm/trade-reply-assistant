@@ -1,5 +1,6 @@
 const MARKS = {
   deepseek: 'DS',
+  glm: 'GLM',
   openai: 'AI',
   anthropic: 'AN',
   google: 'GG',

@@ -1,0 +1,7 @@
+{
+  "identifier": "android",
+  "description": "Android main webview",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": ["core:default", "core:app:allow-exit"]
+}

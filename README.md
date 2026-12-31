@@ -1,8 +1,8 @@
 # 外贸回复助手 / Trade Reply 3.3.0
 
-一个面向外贸业务的 **Windows 桌面翻译与回复工具**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
+一个面向外贸业务的 **翻译与回复工具（Windows 桌面版与 Android 预览版）**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
 
-基于 **Tauri 2 + React + Rust**，安装包轻巧，不内置任何 API Key。支持 DeepL、微软翻译、谷歌翻译，以及 DeepSeek、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter 或自定义 AI 接口。
+基于 **Tauri 2 + React + Rust**，安装包轻巧，不内置任何 API Key。支持 DeepL、微软翻译、谷歌翻译，以及 DeepSeek、GLM、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter 或自定义 AI 接口。
 
 ![外贸回复助手 · 浅色界面](docs/preview-light.png)
 
@@ -12,7 +12,7 @@
 
 - **三个工作区**：翻译 / 邮件 / 消息，历史记录按工作区分开保存。
 - **机器翻译**：DeepL、微软翻译（Azure AI Translator v3）、谷歌翻译。
-- **AI 大模型**：DeepSeek、ChatGPT、Anthropic（Claude）、Gemini、Qwen、OpenRouter、自定义 OpenAI 兼容接口。
+- **AI 大模型**：DeepSeek、GLM（智谱）、ChatGPT、Anthropic（Claude）、Gemini、Qwen、OpenRouter、自定义 OpenAI 兼容接口。
 - **邮件优化**：更正式 / 更礼貌 / 更简洁 / 更符合商务表达四种方式。
 - **消息回复**：把想法改成简短自然的 WhatsApp / 在线客服回复。
 - **中英文界面**：标题栏 `CN / EN` 一键切换，适合分享给海外客户。
@@ -46,7 +46,7 @@
 2. **配置翻译模型**：点击右上角 **滑杆图标**，选择 DeepL / 微软翻译 / 谷歌翻译，点击“获取 API 密钥”到官网申请并粘贴到 API Key，点击 **测试连接**。
 3. **配置 AI 模型**：在同一设置窗口选择服务商，填写 API Key；点击 **同步模型** 勾选需要的模型（每个服务最多 **3** 个，自动保存），也可手动输入模型名，多个用分号分隔后按回车。点击 **测试连接** 会自动检测全部已保存模型并逐个显示结果。
 4. **切换模型**：点击标题栏中的模型名称选择已配置的模型。
-5. **开始使用**：选好输入 / 输出语言并输入内容，按 `Enter` 生成，`Shift + Enter` 换行；点击中间 `⇄` 可互换左右语言和内容；结果区右上角按钮可一键复制。输入框右键保留剪切 / 复制 / 粘贴 / 全选；标题栏空白处、设置和模型配置界面不显示右键菜单。
+5. **开始使用**：选好输入 / 输出语言并输入内容，按 `Enter` 生成，`Shift + Enter` 换行；点击中间 `⇄` 可互换左右语言和内容；结果区右上角按钮可一键复制。工作区输入框的右键菜单可剪切、复制、粘贴和全选。API 配置的文本输入框可右键复制、粘贴和剪切。
 6. **界面操作**：`Ctrl + 滚轮` 缩放 80%–150%，`Ctrl + 0` 恢复 100%；点击 `CN / EN` 切换中英文；点击外观按钮选择色调或深色模式；点击关闭按钮会收起到系统托盘，右键托盘图标可退出。
 
 ![外贸回复助手快速上手说明](docs/使用说明.png)
@@ -65,7 +65,7 @@
 
 ### AI 大语言模型（翻译 / 邮件 / 消息）
 
-支持 **DeepSeek、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter、自定义接口**。每个服务可保存最多 3 个保留模型；模型列表以服务商返回为准。使用 AI 模型时，内容会发送到你所配置的服务商或网关；请自行向相应服务商申请 API Key。部分海外服务可能需要可访问的网络或兼容网关，本工具不提供代理，也不代为开通服务或额度。
+支持 **DeepSeek、GLM（智谱）、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter、自定义接口**。每个服务可保存最多 3 个模型。使用 GLM 时，如果模型列表接口不可用，可以选择内置目录中的模型或手动输入模型 ID。使用 AI 模型时，内容会发送到你所配置的服务商或网关。请自行向相应服务商申请 API Key。部分海外服务可能需要可访问的网络或兼容网关，本工具不提供代理，也不代为开通服务或额度。
 
 ## 数据与隐私
 
@@ -107,9 +107,27 @@ docs/                界面截图与中英文图片版使用说明
 release/             本地打包输出（已在 .gitignore 中忽略）
 ```
 
+## Android 预览
+
+Android 预览版面向 Android 7.0 及以上的 ARM64 手机。安装包在 [GitHub Releases](https://github.com/davzlcm/trade-reply-assistant/releases) 提供。Android 版与 Windows 版共用 React 界面组件、Rust 服务调用和提示词。手机上提供翻译、邮件和消息三个工作区，支持 API 配置、模型切换、复制与本地历史。系统会保留各平台各自的设置，Android 的 API Key 由 Android Keystore 保护。
+
+- 在底部切换工作区，切换期间保留各工作区的草稿。输入栏支持粘贴，输入和输出语言可以在同一行切换。
+- 在右上角打开历史，可搜索原文或结果、按工作区筛选，点一条记录返回工作区。
+- 在设置列表中点选服务商可进入全屏配置页。外观页提供月白、暖砂、青瓷、雾蓝和深色。
+
+构建需要 JDK 21、Android SDK Platform 36、Build-Tools 36、Android NDK 和 Rust 的 `aarch64-linux-android` 目标。设置 `JAVA_HOME`、`ANDROID_HOME` 和 `NDK_HOME` 后，在仓库根目录执行下列命令。[Tauri 的 Android 环境说明](https://v2.tauri.app/start/prerequisites/#android)
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm test:android-ui
+pnpm android:apk
+```
+
+内测命令生成由 Android 调试密钥签名的 ARM64 APK，生成目录为 `src-tauri/gen/android/app/build/outputs/apk/`。打开应用后在右上角设置里填写自己的服务商 API Key。GitHub 预览 APK 使用维护者的发布密钥。设备上已有调试签名版本时，需先备份所需内容，再卸载调试版并安装预览 APK。卸载会清除现有应用数据。
+
 ## 已知限制
 
-- 目前仅提供 **Windows x64** 构建。
+- 稳定发布为 **Windows x64**，Android 目前为 **ARM64 内测**。
 - 可执行文件未签名，首次运行可能出现 SmartScreen 提示。
 - 每个服务只保存一套 API Key；翻译一次性返回，暂不逐字流式显示。
 - 无应用内代理设置；无自动更新与云同步。

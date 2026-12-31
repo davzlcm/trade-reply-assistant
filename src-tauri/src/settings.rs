@@ -482,7 +482,7 @@ impl SettingsStore {
                 tr(
                     lang,
                     "当前系统的安全存储不可用，无法加密保存 API Key。请确认系统凭据服务正常后重试。",
-                    "Windows secure storage is unavailable, so the API key cannot be saved encrypted. Make sure the system credential service is working and try again.",
+                    "System secure storage is unavailable, so the API key cannot be saved encrypted.",
                 ),
                 500,
             )
@@ -1003,12 +1003,13 @@ mod tests {
         assert_eq!(public["activeSelection"]["model"], "DeepL");
         assert!(public.get("free").is_none());
         let providers = public["providers"].as_object().unwrap();
-        assert_eq!(providers.len(), 10);
+        assert_eq!(providers.len(), 11);
         for id in [
             "deepl",
             "microsoft",
             "google_translate",
             "deepseek",
+            "glm",
             "openai",
             "anthropic",
             "google",
@@ -1028,6 +1029,7 @@ mod tests {
         );
         assert_eq!(providers["google_translate"]["baseUrl"], "https://translation.googleapis.com");
         assert_eq!(providers["deepseek"]["baseUrl"], "https://api.deepseek.com");
+        assert_eq!(providers["glm"]["baseUrl"], "https://open.bigmodel.cn/api/paas/v4");
         assert_eq!(providers["openai"]["baseUrl"], "https://api.openai.com/v1");
         assert_eq!(providers["anthropic"]["baseUrl"], "https://api.anthropic.com/v1");
         assert_eq!(

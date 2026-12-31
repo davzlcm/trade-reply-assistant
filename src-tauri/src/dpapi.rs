@@ -1,5 +1,5 @@
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
+#[cfg(not(target_os = "android"))]
+use base64::{engine::general_purpose::STANDARD, Engine};
 
 #[cfg(windows)]
 fn protect_bytes(plaintext: &[u8]) -> Result<Vec<u8>, String> {
@@ -75,17 +75,18 @@ fn unprotect_bytes(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     Ok(result)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 fn protect_bytes(_plaintext: &[u8]) -> Result<Vec<u8>, String> {
     Err("DPAPI 仅支持 Windows".to_string())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "android")))]
 fn unprotect_bytes(_ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     Err("DPAPI 仅支持 Windows".to_string())
 }
 
 /// 与 Electron `safeStorage` 的 Windows 编码保持一致：`v10` + DPAPI 密文。
+#[cfg(not(target_os = "android"))]
 pub fn encrypt_to_base64(plaintext: &str) -> Result<String, String> {
     let protected = protect_bytes(plaintext.as_bytes())?;
     let mut blob = Vec::with_capacity(3 + protected.len());
@@ -95,6 +96,7 @@ pub fn encrypt_to_base64(plaintext: &str) -> Result<String, String> {
 }
 
 /// 读取本应用写入的 v10 格式，同时兼容旧版 Electron 设置中的同一格式。
+#[cfg(not(target_os = "android"))]
 pub fn decrypt_from_base64(encoded: &str) -> Result<String, String> {
     let raw = STANDARD
         .decode(encoded.trim())
@@ -106,4 +108,24 @@ pub fn decrypt_from_base64(encoded: &str) -> Result<String, String> {
     };
     let plain = unprotect_bytes(payload)?;
     String::from_utf8(plain).map_err(|error| format!("密钥内容不是有效的 UTF-8：{error}"))
+}
+
+#[cfg(target_os = "android")]
+pub fn encrypt_to_base64(plaintext: &str) -> Result<String, String> {
+    android_secure_storage("encryptKey", plaintext)
+}
+
+#[cfg(target_os = "android")]
+pub fn decrypt_from_base64(encoded: &str) -> Result<String, String> {
+    android_secure_storage("decryptKey", encoded)
+}
+
+#[cfg(target_os = "android")]
+fn android_secure_storage(command: &str, text: &str) -> Result<String, String> {
+    let response: serde_json::Value =
+        crate::android::platform_call(command, serde_json::json!({ "text": text }))?;
+    response["text"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "Invalid response from Android secure storage".to_string())
 }

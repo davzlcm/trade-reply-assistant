@@ -29,6 +29,7 @@ const ICONS = {
     </>
   ),
   chevronDown: <path d="M6.5 9.2L12 14.5l5.5-5.3" />,
+  chevronLeft: <path d="M14.8 6.5L9.5 12l5.3 5.5" />,
   chevronRight: <path d="M9.2 6.5L14.5 12l-5.3 5.5" />,
   swap: (
     <>
@@ -154,6 +155,12 @@ const ICONS = {
     <>
       <path d="M4.2 5.3h15.6v11.1H9.1l-4.9 3.8V5.3z" />
       <path d="M8 9.5h8M8 12.7h5" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M4.3 7l7.7 6 7.7-6" />
     </>
   ),
   edit: (

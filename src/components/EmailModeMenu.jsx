@@ -1,7 +1,45 @@
+import { useRef } from 'react'
 import { Icon } from './Icons.jsx'
-import { EMAIL_MODES } from '../lib/email.js'
+import { EMAIL_MODES, emailModeLabel, emailModeDescription } from '../lib/email.js'
 import { useDropdown } from '../hooks/useDropdown.js'
 import { tr } from '../lib/i18n.js'
+
+export function MobileEmailModeMenu({ value, onChange, disabled, uiLang }) {
+  const sheet = useRef(null)
+  const title = tr(uiLang, '优化方式', 'Optimization style')
+  const currentLabel = emailModeLabel(value, uiLang)
+
+  return <div className="mobile-email-mode">
+    <button type="button" className="mobile-email-mode-trigger" aria-haspopup="dialog"
+      aria-label={`${title} · ${currentLabel}`} disabled={disabled} data-testid="email-mode-trigger"
+      onClick={() => sheet.current?.showModal()}>
+      <span>{currentLabel}</span>
+    </button>
+    <dialog className="dialog confirm-dialog mobile-confirm-dialog mobile-email-sheet" ref={sheet}
+      aria-labelledby="mobile-email-mode-title" data-testid="email-mode-menu"
+      onClick={(event) => { if (event.target === event.currentTarget) sheet.current.close() }}>
+      <div className="dialog-card confirm-card">
+        <header className="mobile-email-sheet-header">
+          <h2 id="mobile-email-mode-title">{title}</h2>
+          <button type="button" className="mobile-page-back" aria-label={tr(uiLang, '关闭', 'Close')}
+            onClick={() => sheet.current.close()}><Icon name="close" size={20} /></button>
+        </header>
+        <div className="mobile-email-options" role="group" aria-label={title}>
+          {EMAIL_MODES.map(({ id }) => (
+            <button key={id} type="button" data-testid={`email-mode-${id}`} aria-pressed={id === value}
+              onClick={() => { onChange(id); sheet.current.close() }}>
+              <span className="mobile-option-text">
+                <strong>{emailModeLabel(id, uiLang)}</strong>
+                <span>{emailModeDescription(id, uiLang)}</span>
+              </span>
+              {id === value && <Icon name="check" size={20} />}
+            </button>
+          ))}
+        </div>
+      </div>
+    </dialog>
+  </div>
+}
 
 /** 邮件优化方式下拉：更正式（默认）、更礼貌、更简洁、更符合商务表达。 */
 export default function EmailModeMenu({ value, onChange, disabled = false, uiLang = 'zh' }) {

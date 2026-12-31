@@ -13,6 +13,7 @@ export default function ModelMenu({
   onSelect,
   disabled = false,
   aiOnly = false,
+  mobile = false,
   uiLang = 'zh',
 }) {
   const { open, toggle, close, rootRef, triggerRef, menuRef, onMenuKeyDown } = useDropdown(disabled)
@@ -126,7 +127,7 @@ export default function ModelMenu({
                       >
                         <span className="model-option-copy">
                           <strong>{model}</strong>
-                          <span>{providerShortLabel(definition.id, uiLang)}</span>
+                          <span>{mobile && definition.id === 'glm' ? 'GLM' : providerShortLabel(definition.id, uiLang)}</span>
                         </span>
                         {selected ? <Icon name="check" size={15} strokeWidth={1.8} /> : null}
                       </button>

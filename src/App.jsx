@@ -5,16 +5,19 @@ import Composer from './components/Composer.jsx'
 import ResultPanel from './components/ResultPanel.jsx'
 import SettingsDialog from './components/SettingsDialog.jsx'
 import ConfirmDialog from './components/ConfirmDialog.jsx'
+import { installMobileScrollIndicator } from './lib/mobileScroll.js'
 import Toast from './components/Toast.jsx'
 import LanguageMenu from './components/LanguageMenu.jsx'
-import EmailModeMenu from './components/EmailModeMenu.jsx'
+import ModelMenu from './components/ModelMenu.jsx'
+import { MobileHeader, MobileHistory, MobileTabs } from './components/MobileNavigation.jsx'
+import EmailModeMenu, { MobileEmailModeMenu } from './components/EmailModeMenu.jsx'
 import { Icon } from './components/Icons.jsx'
 import { formatErrorText } from './components/ErrorDetails.jsx'
 import { LANGUAGE_BY_CODE, MAX_INPUT_CHARS } from './lib/languages.js'
 import { DEFAULT_SELECTION, PROVIDER_BY_ID, isAiProvider, providerDisplayName } from './lib/providers.js'
 import { EMAIL_MODE_BY_ID, DEFAULT_EMAIL_MODE } from './lib/email.js'
 import { detectLanguage } from './lib/detectLanguage.js'
-import { defaultWorkspaceLangs, loadHistory, loadPrefs, normalizeZoom, saveHistory, savePrefs, stepZoom, MAX_HISTORY } from './lib/storage.js'
+import { defaultWorkspaceLangs, loadHistory, loadMobileSessions, loadPrefs, normalizeZoom, saveHistory, saveMobileSessions, savePrefs, stepZoom, MAX_HISTORY } from './lib/storage.js'
 import { setDocumentUiLanguage, tr, WORKSPACE_DEFAULT_LANGS } from './lib/i18n.js'
 
 const WORKSPACES = ['translate', 'email', 'message']
@@ -42,16 +45,19 @@ function pairFor(prefs, workspace) {
   }
 }
 
-export default function App({ initialTheme }) {
+export default function App({ initialTheme, mobile = false }) {
   const [prefs, setPrefs] = useState(loadPrefs)
   const [history, setHistory] = useState(loadHistory)
-  const [theme, setTheme] = useState(initialTheme || 'light')
+  const [themeChoice, setThemeChoice] = useState(() => mobile ? prefs.theme : initialTheme || 'light')
+  const [systemTheme, setSystemTheme] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const theme = themeChoice || systemTheme
   const [settings, setSettings] = useState(null)
   const [version, setVersion] = useState('')
   const [maximized, setMaximized] = useState(false)
 
-  const [draft, setDraft] = useState('')
-  const [activeId, setActiveId] = useState(null)
+  const [initialSessions] = useState(() => mobile ? loadMobileSessions() : {})
+  const [draft, setDraft] = useState(() => initialSessions[prefs.workspace]?.draft ?? '')
+  const [activeId, setActiveId] = useState(() => initialSessions[prefs.workspace]?.activeId ?? null)
   const [swapPreview, setSwapPreview] = useState(null)
   const [pending, setPending] = useState(null)
   const [error, setError] = useState(null)
@@ -59,9 +65,19 @@ export default function App({ initialTheme }) {
   const [elapsed, setElapsed] = useState(0)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(null)
+  const [mobileDiscard, setMobileDiscard] = useState(null)
   const [toast, setToast] = useState(null)
+  const appRef = useRef(null)
   const inputRef = useRef(null)
+  const workspaceRef = useRef(null)
+  const skipResultScroll = useRef(mobile)
+  const historyDialogRef = useRef(null)
+  const mobileSessions = useRef(initialSessions)
+
+  useEffect(() => {
+    if (mobile && appRef.current) return installMobileScrollIndicator(appRef.current)
+  }, [mobile])
 
   const activeSelection = settings?.activeSelection || DEFAULT_SELECTION
   const uiLang = prefs.uiLanguage === 'en' ? 'en' : 'zh'
@@ -89,14 +105,34 @@ export default function App({ initialTheme }) {
     return activeItem
   }, [activeItem, swapPreview, targetLang])
   const view = pending ? 'pending' : error ? 'error' : activeItem ? 'result' : 'empty'
-
-  const showToast = useCallback((message, tone = 'success') => {
-    setToast({ id: `${Date.now()}-${Math.random()}`, message, tone })
-  }, [])
+  const EmailModePicker = mobile ? MobileEmailModeMenu : EmailModeMenu
 
   useEffect(() => {
-    savePrefs({ ...prefs, theme })
-  }, [prefs, theme])
+    if (skipResultScroll.current) {
+      skipResultScroll.current = false
+      return
+    }
+    if (!mobile || view === 'empty') return
+    workspaceRef.current?.querySelector('.result-panel')?.scrollIntoView({ block: 'nearest' })
+  }, [activeId, mobile, view, workspace])
+
+  const showToast = useCallback((message, tone = 'success') => {
+    if (mobile && tone !== 'error' && tone !== 'copied') return
+    setToast({ id: `${Date.now()}-${Math.random()}`, message, tone })
+  }, [mobile])
+
+  useEffect(() => {
+    savePrefs({ ...prefs, theme: themeChoice })
+  }, [prefs, themeChoice])
+
+  useEffect(() => {
+    if (!mobile) return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemTheme(media.matches ? 'dark' : 'light')
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
+  }, [mobile])
 
   useEffect(() => {
     saveHistory(history)
@@ -105,8 +141,8 @@ export default function App({ initialTheme }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.dataset.tone = prefs.tone
-    window.desktop?.theme.set(theme, prefs.tone)
-  }, [prefs.tone, theme])
+    if (!mobile) window.desktop?.theme.set(theme, prefs.tone)
+  }, [mobile, prefs.tone, theme])
 
   useEffect(() => {
     setDocumentUiLanguage(uiLang)
@@ -114,13 +150,15 @@ export default function App({ initialTheme }) {
   }, [uiLang])
 
   useEffect(() => {
+    if (mobile) return
     const zoom = normalizeZoom(prefs.zoom)
     document.documentElement.dataset.zoom = String(zoom)
     const request = window.desktop?.window?.setZoom?.(zoom)
     request?.catch?.(() => {})
-  }, [prefs.zoom])
+  }, [mobile, prefs.zoom])
 
   useEffect(() => {
+    if (mobile) return
     let accumulated = 0
     let lastStepAt = 0
     const handleWheel = (event) => {
@@ -148,7 +186,7 @@ export default function App({ initialTheme }) {
       window.removeEventListener('wheel', handleWheel)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [mobile])
 
   // 自动识别输入框语言并切换“源语言”。翻译工作区里如果识别结果与目标语言相同，
   // 自动对调为“识别出的语言 → 原源语言”；邮件和消息允许源语言与目标语言相同。
@@ -214,10 +252,12 @@ export default function App({ initialTheme }) {
     window.desktop.app.version().then((value) => {
       if (!cancelled) setVersion(value)
     })
-    window.desktop.window.isMaximized().then((value) => {
-      if (!cancelled) setMaximized(Boolean(value))
-    })
-    const unsubscribe = window.desktop.window.onMaximizedChange(setMaximized)
+    if (!mobile) {
+      window.desktop.window.isMaximized().then((value) => {
+        if (!cancelled) setMaximized(Boolean(value))
+      })
+    }
+    const unsubscribe = mobile ? undefined : window.desktop.window.onMaximizedChange(setMaximized)
     return () => {
       cancelled = true
       if (typeof unsubscribe === 'function') unsubscribe()
@@ -241,8 +281,9 @@ export default function App({ initialTheme }) {
         const copied = await window.desktop.clipboard.writeText(text)
         if (copied) {
           showToast(
-            tr(uiLang, `${label}已复制到剪贴板`, `${label} copied to clipboard`),
-            'success',
+            mobile ? tr(uiLang, '已复制到剪贴板', 'Copied to clipboard')
+              : tr(uiLang, `${label}已复制到剪贴板`, `${label} copied to clipboard`),
+            mobile ? 'copied' : 'success',
           )
           return true
         }
@@ -259,7 +300,7 @@ export default function App({ initialTheme }) {
       )
       return false
     },
-    [showToast, uiLang],
+    [mobile, showToast, uiLang],
   )
 
   const runTranslation = useCallback(
@@ -670,8 +711,23 @@ export default function App({ initialTheme }) {
     setSwapPreview(null)
     setError(null)
     setDraft('')
-    window.setTimeout(() => inputRef.current?.focus(), 0)
-  }, [busy])
+    if (mobile) {
+      workspaceRef.current?.scrollTo({ top: 0 })
+      inputRef.current?.focus()
+    } else {
+      window.setTimeout(() => inputRef.current?.focus(), 0)
+    }
+  }, [busy, mobile])
+
+  const rememberMobileSession = useCallback(() => {
+    mobileSessions.current[workspace] = { draft, activeId, swapPreview, error }
+  }, [workspace, draft, activeId, swapPreview, error])
+
+  useEffect(() => {
+    if (!mobile) return
+    rememberMobileSession()
+    saveMobileSessions(mobileSessions.current)
+  }, [mobile, rememberMobileSession])
 
   const handleClearDraft = useCallback(() => {
     if (busy) return
@@ -684,11 +740,12 @@ export default function App({ initialTheme }) {
       if (busy) return
       const item = history.find((entry) => entry.id === id)
       if (!item) return
+      const itemKind = kindOf(item)
+      if (mobile && itemKind !== workspace) rememberMobileSession()
       setActiveId(id)
       setSwapPreview(null)
       setError(null)
       setDraft(item.sourceText)
-      const itemKind = kindOf(item)
       setPrefs((previous) => {
         const previousPair = pairFor(previous, itemKind)
         const nextPair = {
@@ -706,9 +763,9 @@ export default function App({ initialTheme }) {
           },
         }
       })
-      window.requestAnimationFrame(() => inputRef.current?.focus())
+      if (!mobile) window.requestAnimationFrame(() => inputRef.current?.focus())
     },
-    [busy, history],
+    [busy, history, mobile, rememberMobileSession, workspace],
   )
 
   const handleWorkspace = useCallback(
@@ -717,13 +774,19 @@ export default function App({ initialTheme }) {
       const target = WORKSPACES.includes(next) ? next : 'translate'
       if (target === workspace) return
       setPrefs((previous) => ({ ...previous, workspace: target }))
-      setDraft('')
-      setActiveId(null)
-      setSwapPreview(null)
-      setError(null)
-      window.setTimeout(() => inputRef.current?.focus(), 0)
+      if (mobile) rememberMobileSession()
+      const saved = mobile ? mobileSessions.current[target] : null
+      setDraft(saved?.draft || '')
+      setActiveId(saved?.activeId || null)
+      setSwapPreview(saved?.swapPreview || null)
+      setError(saved?.error || null)
+      if (mobile) {
+        skipResultScroll.current = true
+        workspaceRef.current?.scrollTo({ top: 0, behavior: 'instant' })
+      }
+      else window.setTimeout(() => inputRef.current?.focus(), 0)
     },
-    [busy, workspace],
+    [busy, mobile, rememberMobileSession, workspace],
   )
 
   const handleDelete = useCallback(
@@ -736,22 +799,47 @@ export default function App({ initialTheme }) {
     [busy],
   )
 
-  const workspaceLabel = isEmail
-    ? tr(uiLang, '邮件', 'email')
-    : isMessage
-      ? tr(uiLang, '消息', 'message')
-      : tr(uiLang, '翻译', 'translation')
+  const clearLabel = confirmClear === 'email' ? tr(uiLang, '邮件', 'email')
+    : confirmClear === 'message' ? tr(uiLang, '消息', 'message') : tr(uiLang, '翻译', 'translation')
 
   const handleClearHistory = useCallback(() => {
-    if (busy) return
-    setHistory((previous) => previous.filter((item) => kindOf(item) !== workspace))
-    setActiveId(null)
-    setConfirmClear(false)
+    if (busy || !confirmClear) return
+    setHistory((previous) => previous.filter((item) => kindOf(item) !== confirmClear))
+    if (confirmClear === workspace) {
+      setActiveId(null)
+      setSwapPreview(null)
+    } else if (mobileSessions.current[confirmClear]) {
+      mobileSessions.current[confirmClear].activeId = null
+      mobileSessions.current[confirmClear].swapPreview = null
+      saveMobileSessions(mobileSessions.current)
+    }
+    setConfirmClear(null)
     showToast(
-      tr(uiLang, `${workspaceLabel}历史记录已清空`, `${workspaceLabel[0].toUpperCase()}${workspaceLabel.slice(1)} history cleared.`),
+      tr(uiLang, `${clearLabel}历史记录已清空`, `${clearLabel[0].toUpperCase()}${clearLabel.slice(1)} history cleared.`),
       'success',
     )
-  }, [busy, showToast, uiLang, workspace, workspaceLabel])
+  }, [busy, clearLabel, confirmClear, showToast, uiLang, workspace])
+
+  const restoreHistoryItem = (item) => {
+    setHistory((previous) => previous.some((entry) => entry.id === item.id)
+      ? previous : [item, ...previous].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY))
+  }
+
+  const requestMobileNew = () => {
+    if (draft.trim() && draft !== activeItem?.sourceText) setMobileDiscard({ kind: 'new' })
+    else handleNew()
+  }
+
+  const requestMobileHistory = (item) => {
+    const itemKind = kindOf(item)
+    const session = itemKind === workspace ? { draft, activeId } : mobileSessions.current[itemKind]
+    const previous = history.find((entry) => entry.id === session?.activeId)
+    if (session?.draft.trim() && session.draft !== previous?.sourceText) {
+      setMobileDiscard({ kind: 'history', id: item.id })
+    } else {
+      handleSelect(item.id)
+    }
+  }
 
   const updateCurrentPair = useCallback(
     (updater) => {
@@ -819,25 +907,24 @@ export default function App({ initialTheme }) {
   )
 
   const handleSelectTone = useCallback((nextTone) => {
-    setTheme('light')
+    setThemeChoice('light')
     setPrefs((previous) => ({ ...previous, tone: nextTone }))
   }, [])
 
   const handleSelectDark = useCallback(() => {
-    setTheme('dark')
+    setThemeChoice('dark')
   }, [])
 
-  const handleToggleLanguage = useCallback(() => {
-    if (busy) return
-    const next = uiLang === 'en' ? 'zh' : 'en'
+  const handleInterfaceLanguage = useCallback((next) => {
+    if (busy || uiLang === next) return
     setPrefs((previous) => ({
       ...previous,
       uiLanguage: next,
-      workspaceLangs: defaultWorkspaceLangs(next),
+      workspaceLangs: mobile ? previous.workspaceLangs : defaultWorkspaceLangs(next),
     }))
     setError(null)
-    setSettingsOpen(false)
-  }, [busy, uiLang])
+    if (!mobile) setSettingsOpen(false)
+  }, [busy, mobile, uiLang])
 
   const handleCopyError = useCallback(
     (errorObject) => {
@@ -856,10 +943,31 @@ export default function App({ initialTheme }) {
     : isMessage
       ? tr(uiLang, '消息', 'Message')
       : tr(uiLang, '译文', 'Translation')
+  const newLabel = isEmail ? tr(uiLang, '新建邮件', 'New email')
+    : isMessage ? tr(uiLang, '新建消息', 'New message') : tr(uiLang, '新建翻译', 'New translation')
+  const sourceLanguageMenu = (
+    <LanguageMenu value={sourceLang} onChange={handleChangeSource}
+      label={tr(uiLang, '输入语言', 'Input language')} disabled={busy}
+      testId="source-language" uiLang={uiLang} />
+  )
+  const targetLanguageMenu = (
+    <LanguageMenu value={targetLang} onChange={handleChangeTarget}
+      label={tr(uiLang, '输出语言', 'Output language')} disabled={busy}
+      testId="target-language" uiLang={uiLang} />
+  )
+  const swapButton = (
+    <button type="button" className={mobile ? 'mobile-language-swap' : 'swap-float'} onClick={handleSwap}
+      disabled={busy} aria-label={tr(uiLang, '交换输入语言和输出语言', 'Swap input and output languages')}
+      data-testid="swap-languages">
+      <Icon name="swap" size={mobile ? 21 : 15} strokeWidth={1.65} />
+    </button>
+  )
 
   return (
-    <div className={`app${maximized ? ' is-maximized' : ''}`}>
-      <TitleBar
+    <div ref={appRef} className={`app${mobile ? ' app-mobile' : ''}${maximized ? ' is-maximized' : ''}`}>
+      {mobile ? (
+        <MobileHeader uiLang={uiLang} onHistory={() => historyDialogRef.current.showModal()} onSettings={openSettings} />
+      ) : <TitleBar
         maximized={maximized}
         settings={settings}
         selection={activeSelection}
@@ -871,28 +979,52 @@ export default function App({ initialTheme }) {
         onSelectTone={handleSelectTone}
         onSelectDark={handleSelectDark}
         uiLang={uiLang}
-        onToggleLanguage={handleToggleLanguage}
+        onToggleLanguage={() => handleInterfaceLanguage(uiLang === 'en' ? 'zh' : 'en')}
         onOpenSettings={openSettings}
         version={version}
-      />
+      />}
 
       <div className="app-body">
-        <Sidebar
+        {!mobile && <Sidebar
           history={workspaceHistory}
           activeId={activeId}
           busy={busy}
           onNew={handleNew}
           onSelect={handleSelect}
           onDelete={handleDelete}
-          onClearRequest={() => !busy && setConfirmClear(true)}
+          onClearRequest={() => !busy && setConfirmClear(workspace)}
           workspace={workspace}
           onWorkspaceChange={handleWorkspace}
           uiLang={uiLang}
-        />
+        />}
 
-        <main className="workspace">
+        <main className="workspace" ref={workspaceRef}>
           <div className="workspace-grid">
+            {mobile && (
+              <>
+                <div className="mobile-workspace-actions">
+                  <ModelMenu settings={settings} selection={activeSelection} onSelect={handleModelSelect}
+                    disabled={busy || settings === null} aiOnly={isAiWorkspace} mobile uiLang={uiLang} />
+                  <button type="button" className="mobile-new" disabled={busy}
+                    onClick={requestMobileNew} data-testid="new-translation">
+                    <Icon name="plus" size={20} />
+                    <span>{newLabel}</span>
+                  </button>
+                </div>
+                <div className="mobile-language-row">
+                  <div className="mobile-language-field">
+                    {sourceLanguageMenu}
+                  </div>
+                  {swapButton}
+                  <div className="mobile-language-field">
+                    {targetLanguageMenu}
+                  </div>
+                </div>
+              </>
+            )}
             <Composer
+              key={mobile ? workspace : undefined}
+              mobile={mobile}
               draft={draft}
               onChangeDraft={setDraft}
               onGenerate={handleGenerate}
@@ -903,20 +1035,10 @@ export default function App({ initialTheme }) {
               isMessage={isMessage}
               inputRef={inputRef}
               uiLang={uiLang}
-              inputTabs={
-                <LanguageMenu
-                  value={sourceLang}
-                  onChange={handleChangeSource}
-                  label={tr(uiLang, '输入语言', 'Input language')}
-                  disabled={busy}
-                  align="left"
-                  testId="source-language"
-                  uiLang={uiLang}
-                />
-              }
+              inputTabs={mobile ? null : sourceLanguageMenu}
               emailModeMenu={
                 isEmail ? (
-                  <EmailModeMenu
+                  <EmailModePicker
                     value={emailMode}
                     onChange={(nextMode) => setPrefs((previous) => ({ ...previous, emailMode: nextMode }))}
                     disabled={busy}
@@ -925,7 +1047,8 @@ export default function App({ initialTheme }) {
                 ) : null
               }
             />
-            <ResultPanel
+            {(!mobile || view !== 'empty') && <ResultPanel
+              mobile={mobile}
               view={view}
               item={resultItem}
               pending={pending}
@@ -934,64 +1057,83 @@ export default function App({ initialTheme }) {
               isEmail={isEmail}
               isMessage={isMessage}
               uiLang={uiLang}
-              outputTabs={
-                <LanguageMenu
-                  value={targetLang}
-                  onChange={handleChangeTarget}
-                  label={tr(uiLang, '输出语言', 'Output language')}
-                  disabled={busy}
-                  align="left"
-                  testId="target-language"
-                  uiLang={uiLang}
-                />
-              }
+              outputTabs={mobile ? null : targetLanguageMenu}
               onCopy={(text) => copyToClipboard(text, resultCopyLabel)}
               onCopyError={handleCopyError}
               onRetry={handleRetry}
               onOpenSettings={openSettings}
-            />
-            <button
-              type="button"
-              className="swap-float"
-              onClick={handleSwap}
-              disabled={busy}
-              aria-label={tr(uiLang, '交换输入语言和输出语言', 'Swap input and output languages')}
-              data-testid="swap-languages"
-            >
-              <Icon name="swap" size={15} strokeWidth={1.65} />
-            </button>
+            />}
+            {!mobile && swapButton}
           </div>
         </main>
       </div>
 
+      {mobile && <>
+        <MobileTabs workspace={workspace} onChange={handleWorkspace} busy={busy} uiLang={uiLang} />
+        <MobileHistory key={workspace} dialogRef={historyDialogRef} items={history} workspace={workspace} busy={busy}
+          onSelect={requestMobileHistory} onDelete={handleDelete} onRestore={restoreHistoryItem}
+          onClear={setConfirmClear} uiLang={uiLang} />
+      </>}
+
       {settingsOpen && settings ? (
         <SettingsDialog
+          mobile={mobile}
           settings={settings}
           onClose={() => setSettingsOpen(false)}
           onSaved={(nextSettings) => setSettings(nextSettings)}
           showToast={showToast}
           uiLang={uiLang}
+          theme={theme}
+          tone={prefs.tone}
+          followSystem={themeChoice === null}
+          onFollowSystem={() => setThemeChoice(null)}
+          onSelectTone={handleSelectTone}
+          onSelectDark={handleSelectDark}
+          onSelectLanguage={handleInterfaceLanguage}
         />
       ) : null}
 
+      {mobileDiscard && (
+        <ConfirmDialog
+          mobile
+          title={tr(uiLang, '放弃未发送的草稿？', 'Discard unsent draft?')}
+          description={tr(uiLang, '继续后，这段未发送的内容会被替换。', 'Continuing will replace this unsent text.')}
+          confirmLabel={tr(uiLang, '放弃草稿', 'Discard draft')}
+          cancelLabel={tr(uiLang, '继续编辑', 'Keep editing')}
+          danger
+          onConfirm={() => {
+            setMobileDiscard(null)
+            if (mobileDiscard.kind === 'new') handleNew()
+            else handleSelect(mobileDiscard.id)
+          }}
+          onCancel={() => setMobileDiscard(null)}
+          uiLang={uiLang}
+        />
+      )}
+
       {confirmClear ? (
         <ConfirmDialog
-          title={tr(uiLang, `清空${workspaceLabel}历史记录？`, `Clear ${workspaceLabel} history?`)}
-          description={tr(
+          mobile={mobile}
+          title={tr(uiLang, `清空${clearLabel}历史记录？`, `Clear ${clearLabel} history?`)}
+          description={mobile ? tr(uiLang,
+            `将删除「${clearLabel}」分类中的所有记录，操作无法撤销。`,
+            `This will permanently delete the history in ${clearLabel}.`,
+          ) : tr(
             uiLang,
-            `所有已保存的${workspaceLabel}记录都会从这台电脑上删除，此操作无法撤销。`,
-            `All saved ${workspaceLabel} history will be deleted from this computer. This cannot be undone.`,
+            `此设备上的${clearLabel}记录将全部删除，此操作无法撤销。`,
+            `All saved ${clearLabel} history will be deleted from this device. This cannot be undone.`,
           )}
           confirmLabel={tr(uiLang, '清空记录', 'Clear history')}
           cancelLabel={tr(uiLang, '取消', 'Cancel')}
           danger
           onConfirm={handleClearHistory}
-          onCancel={() => setConfirmClear(false)}
+          onCancel={() => setConfirmClear(null)}
           uiLang={uiLang}
         />
       ) : null}
 
-      <Toast toast={toast} onDismiss={() => setToast(null)} uiLang={uiLang} />
+      <Toast toast={mobile && view === 'error' && toast?.tone !== 'copied' ? null : toast}
+        onDismiss={() => setToast(null)} uiLang={uiLang} mobile={mobile} />
     </div>
   )
 }

@@ -57,6 +57,7 @@ export const desktop = {
     set: (theme, tone) => call('theme_set', { theme, tone }),
   },
   app: {
+    background: () => call('android_background'),
     version: () => call('app_version'),
     openExternal: (url) => call('app_open_external', { url }),
     quit: () => call('app_quit'),

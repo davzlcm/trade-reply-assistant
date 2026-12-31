@@ -11,6 +11,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
   uiLang = 'zh',
+  mobile = false,
 }) {
   const dialogRef = useRef(null)
   const confirmText = confirmLabel || tr(uiLang, '确认', 'Confirm')
@@ -36,17 +37,18 @@ export default function ConfirmDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog confirm-dialog"
+      className={`dialog confirm-dialog${mobile ? ' mobile-confirm-dialog' : ''}`}
       aria-labelledby="confirm-title"
+      aria-describedby="confirm-description"
       onCancel={handleCancel}
       onClick={handleBackdrop}
     >
       <div className="dialog-card confirm-card">
-        <div className="confirm-icon">
+        {!mobile && <div className="confirm-icon">
           <Icon name={danger ? 'alert' : 'info'} size={22} strokeWidth={1.6} />
-        </div>
+        </div>}
         <h2 id="confirm-title">{title}</h2>
-        <p>{description}</p>
+        <p id="confirm-description">{description}</p>
         <div className="confirm-actions">
           <button type="button" className="secondary-button" onClick={onCancel}>
             {cancelText}

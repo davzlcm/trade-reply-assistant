@@ -3,6 +3,7 @@ import { LANGUAGE_BY_CODE } from './languages.js'
 
 const HISTORY_KEY = 'trade-reply-assistant:history:v1'
 const PREFS_KEY = 'trade-reply-assistant:prefs:v1'
+const MOBILE_SESSION_KEY = 'trade-reply-assistant:android-sessions:v1'
 
 export const MAX_HISTORY = 60
 export const MIN_ZOOM = 0.8
@@ -52,6 +53,30 @@ function safeSet(key, value) {
   } catch {
     return false
   }
+}
+
+export function loadMobileSessions() {
+  try {
+    const saved = JSON.parse(safeGet(MOBILE_SESSION_KEY))
+    return Object.fromEntries(WORKSPACES.flatMap((workspace) => {
+      const session = saved?.[workspace]
+      if (typeof session?.draft !== 'string') return []
+      return [[workspace, {
+        draft: session.draft,
+        activeId: typeof session.activeId === 'string' ? session.activeId : null,
+      }]]
+    }))
+  } catch {
+    return {}
+  }
+}
+
+export function saveMobileSessions(sessions) {
+  const snapshot = Object.fromEntries(WORKSPACES.flatMap((workspace) => {
+    const session = sessions[workspace]
+    return session ? [[workspace, { draft: session.draft, activeId: session.activeId }]] : []
+  }))
+  safeSet(MOBILE_SESSION_KEY, JSON.stringify(snapshot))
 }
 
 function isHistoryItem(item) {

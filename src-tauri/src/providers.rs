@@ -158,6 +158,7 @@ pub fn normalize_base_url_for_provider_lang(
             "openrouter" => "/api/v1",
             "google" => "/v1beta/openai",
             "qwen" => "/compatible-mode/v1",
+            "glm" => "/api/paas/v4",
             _ => "",
         };
         if !default_path.is_empty() {
@@ -561,7 +562,7 @@ pub async fn list_provider_models_lang(
 pub fn provider_requires_key(provider_id: &str) -> bool {
     matches!(
         provider_id,
-        "deepseek" | "openai" | "anthropic" | "google" | "qwen" | "deepl" | "microsoft" | "google_translate"
+        "deepseek" | "glm" | "openai" | "anthropic" | "google" | "qwen" | "deepl" | "microsoft" | "google_translate"
     )
 }
 
@@ -812,6 +813,7 @@ mod tests {
                 "microsoft",
                 "google_translate",
                 "deepseek",
+                "glm",
                 "openai",
                 "anthropic",
                 "google",
@@ -920,6 +922,20 @@ mod tests {
         assert_eq!(result.models[1].context_length, Some(1048576));
         assert_eq!(result.endpoint, format!("{}/models", server.base_url));
         assert!(result.fallback.is_none());
+    }
+
+    #[tokio::test]
+    async fn glm_offers_official_catalog_when_model_list_is_unavailable() {
+        let server = start_mock(|_, _| MockResponse::json(404, json!({"error": {"message": "Not found"}}))).await;
+        let endpoint = format!("{}/mock/glm", server.base_url);
+        let result = list_provider_models("glm", Some(&endpoint), "glm-test-key", 5000)
+            .await
+            .unwrap();
+        let requests = server.requests.lock().unwrap();
+        assert_eq!(requests[0].path, "/mock/glm/models");
+        assert_eq!(requests[0].headers.get("authorization").map(String::as_str), Some("Bearer glm-test-key"));
+        assert_eq!(result.fallback, Some(true));
+        assert!(result.models.iter().any(|model| model.id == "glm-4.7"));
     }
 
     #[tokio::test]

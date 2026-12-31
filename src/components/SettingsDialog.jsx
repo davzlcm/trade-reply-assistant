@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './Icons.jsx'
 import ErrorDetails, { formatErrorText } from './ErrorDetails.jsx'
+import SettingsInputMenu from './SettingsInputMenu.jsx'
+import { MobileSavedModels, MobileModelCatalog } from './MobileModels.jsx'
+import { LIGHT_TONES } from './ToneMenu.jsx'
 import {
   PROVIDERS,
   PROVIDER_BY_ID,
@@ -93,10 +96,18 @@ function formatContext(length, uiLang) {
   return tr(uiLang, `${length} 上下文`, `${length} context`)
 }
 
-export default function SettingsDialog({ settings, onClose, onSaved, showToast, uiLang = 'zh' }) {
+export default function SettingsDialog({
+  settings, onClose, onSaved, showToast, uiLang = 'zh', mobile = false,
+  theme, tone, onSelectTone, onSelectDark, onSelectLanguage, followSystem, onFollowSystem,
+}) {
   const dialogRef = useRef(null)
+  const formRef = useRef(null)
   const [draft, setDraft] = useState(() => buildDraft(settings))
   const [activeTab, setActiveTab] = useState('deepl')
+  const [mobilePage, setMobilePage] = useState('root')
+  const mobileListRef = useRef(null)
+  const mobileListScroll = useRef(0)
+  const mobileBackRef = useRef(null)
   const [catalog, setCatalog] = useState({})
   const [catalogQuery, setCatalogQuery] = useState({})
   const [dropdownOpen, setDropdownOpen] = useState({})
@@ -264,7 +275,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
   const isDedicatedTab = isDedicatedProvider(activeTab)
   const details = isDedicatedTab ? dedicatedDetails(activeTab, uiLang) : null
   const definition = PROVIDER_BY_ID[activeTab]
-  const definitionName = definition ? providerDisplayName(definition, uiLang) : ''
+  const definitionName = mobile && activeTab === 'glm' ? 'GLM' : definition ? providerDisplayName(definition, uiLang) : ''
   const providerDraft = draft.providers[activeTab]
   const currentCatalog = catalog[activeTab] || {
     status: 'idle',
@@ -280,6 +291,26 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
     { id: 'machine', label: tr(uiLang, '机器翻译', 'Machine translation'), tabs: MACHINE_TABS },
     { id: 'llm', label: tr(uiLang, '大语言模型', 'Large language models'), tabs: LLM_TABS },
   ]
+  const appearanceLabel = tr(uiLang, '外观与色调', 'Appearance & color')
+  const languageLabel = tr(uiLang, '界面语言', 'App language')
+  const toneDefinition = LIGHT_TONES.find((item) => item.id === tone)
+  const currentAppearance = followSystem ? tr(uiLang, '跟随系统', 'System default') : theme === 'dark' ? tr(uiLang, '深色', 'Dark')
+    : toneDefinition ? tr(uiLang, toneDefinition.label, toneDefinition.labelEn) : ''
+  const mobileTitle = mobilePage === 'provider' ? definitionName
+    : mobilePage === 'models' ? tr(uiLang, '选择模型', 'Choose models')
+    : mobilePage === 'appearance' ? appearanceLabel
+    : mobilePage === 'language' ? languageLabel : tr(uiLang, '设置', 'Settings')
+
+  useLayoutEffect(() => {
+    if (!mobile) return
+    if (mobilePage === 'root' && mobileListRef.current) mobileListRef.current.scrollTop = mobileListScroll.current
+    mobileBackRef.current?.focus({ preventScroll: true })
+  }, [mobile, mobilePage])
+
+  const openMobilePage = (page) => {
+    mobileListScroll.current = mobileListRef.current?.scrollTop || 0
+    setMobilePage(page)
+  }
 
   const clearTabStatus = (tab) => {
     setTestResults((previous) => {
@@ -350,10 +381,15 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
 
   const handleCancel = (event) => {
     event.preventDefault()
-    finalizeClose()
+    handleClose()
   }
 
   const handleClose = () => {
+    if (testing) return
+    if (mobile && mobilePage !== 'root') {
+      setMobilePage(mobilePage === 'models' ? 'provider' : 'root')
+      return
+    }
     finalizeClose()
   }
 
@@ -361,6 +397,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
     if (busy) return
     setActiveTab(tabId)
     setCopied(false)
+    if (mobile) openMobilePage('provider')
   }
 
   const openExternal = (url) => {
@@ -370,6 +407,8 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
   const handleListModels = async () => {
     if (busy) return
     const tab = activeTab
+    if (mobile) setMobilePage('models')
+    if (currentCatalog.status === 'loading') return
     const provider = draft.providers[tab]
     clearModelError(tab)
     setDropdownOpen((previous) => ({ ...previous, [tab]: false }))
@@ -398,7 +437,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
             endpoint: response.endpoint,
           },
         }))
-        setDropdownOpen((previous) => ({ ...previous, [tab]: true }))
+        if (!mobile) setDropdownOpen((previous) => ({ ...previous, [tab]: true }))
       } else {
         setCatalog((previous) => ({
           ...previous,
@@ -508,7 +547,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
     setTestResults((previous) => ({ ...previous, [tab]: null }))
     if (!dedicated && targets.length === 0) {
       const label = providerDisplayName(PROVIDER_BY_ID[tab], uiLang) || tab
-      const message = tr(
+      const message = mobile ? tr(uiLang, '请先添加一个模型。', 'Add a model first.') : tr(
         uiLang,
         `${label}：请先同步模型并勾选至少一个模型，再测试连接`,
         `${label}: sync models and select at least one model before testing the connection`,
@@ -548,7 +587,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
     }
     try {
       const checks = await Promise.all(targets.map((model) => requestFor(model)))
-      if (checks.length === 1) {
+      if (!mobile && checks.length === 1) {
         const [only] = checks
         setTestResults((previous) => ({
           ...previous,
@@ -605,6 +644,30 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
   const renderTestResult = (tabId) => {
     const result = testResults[tabId]
     if (!result) return null
+    if (mobile) {
+      const passed = result.checks?.filter((check) => check.kind === 'success').length
+      return <section className="mobile-connection-result" aria-live="polite" data-testid="settings-result">
+        <h3>{result.checks ? passed === result.checks.length
+          ? tr(uiLang, '连接成功', 'Connected')
+          : tr(uiLang, `${passed}/${result.checks.length} 项连接成功`, `${passed}/${result.checks.length} connected`)
+          : result.message}</h3>
+        {result.checks && <ul>
+          {result.checks.map((check) => <li key={check.model} data-testid="settings-result-check">
+            <div className="mobile-connection-row">
+              <span>{isDedicatedProvider(tabId) ? definitionName : check.model}</span>
+              <span className={check.kind === 'error' ? 'is-failed' : ''}>{check.kind === 'success'
+                ? tr(uiLang, '可用', 'Available') : tr(uiLang, '失败', 'Failed')}</span>
+            </div>
+            {check.kind === 'error' && <details><summary>{tr(uiLang, '查看原因', 'Show reason')}</summary>
+              <p>{check.message}</p><ErrorDetails error={check.error} compact uiLang={uiLang} />
+              <button type="button" className="mobile-form-action" onClick={() => copyError(check.error)}>
+                {copied ? tr(uiLang, '已复制', 'Copied') : tr(uiLang, '复制错误信息', 'Copy error details')}
+              </button>
+            </details>}
+          </li>)}
+        </ul>}
+      </section>
+    }
     return (
       <div className={`test-result ${result.kind === 'success' ? 'is-success' : 'is-error'}`} data-testid="settings-result">
         <div className="test-result-main">
@@ -664,7 +727,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
     const needle = query.trim().toLowerCase()
     if (!needle) return models
     return models.filter(
-      (model) => model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle),
+      (model) => model.id.toLowerCase().includes(needle) || model.name?.toLowerCase().includes(needle),
     )
   }, [currentCatalog.models, query])
   const visibleModels = filteredModels.slice(0, 120)
@@ -684,14 +747,22 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
   return (
     <dialog
       ref={dialogRef}
-      className="dialog settings-dialog"
+      className={`dialog settings-dialog${mobile ? ' mobile-page' : ''}`}
       aria-labelledby="settings-title"
       onCancel={handleCancel}
       onClick={handleBackdrop}
       data-testid="settings-dialog"
     >
       <div className="dialog-card settings-card">
-        <header className="dialog-header">
+        {mobile ? (
+          <header className="mobile-page-header">
+            <button type="button" ref={mobileBackRef} className="mobile-page-back"
+              onClick={handleClose} disabled={busy} aria-label={tr(uiLang, '返回', 'Back')} data-testid="settings-close">
+              <Icon name="chevronLeft" size={24} />
+            </button>
+            <h2 id="settings-title">{mobileTitle}</h2>
+          </header>
+        ) : <header className="dialog-header">
           <div className="dialog-heading">
             <div>
               <h2 id="settings-title">{tr(uiLang, '模型与接口', 'Models & APIs')}</h2>
@@ -707,10 +778,30 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
           >
             <Icon name="close" size={17} strokeWidth={1.6} />
           </button>
-        </header>
+        </header>}
 
         <div className="settings-shell">
-          <nav className="provider-nav" aria-label={tr(uiLang, '翻译服务', 'Translation providers')}>
+          {(!mobile || mobilePage === 'root') && (
+          <nav ref={mobileListRef} className="provider-nav" aria-label={tr(uiLang, '设置选项', 'Settings options')}>
+            {mobile && (
+              <section className="provider-nav-group">
+                <h3 className="provider-nav-group-label">{tr(uiLang, '偏好设置', 'Preferences')}</h3>
+                <button className="mobile-settings-row" type="button" onClick={() => openMobilePage('appearance')}
+                  data-testid="settings-appearance">
+                  <Icon name="sun" size={21} />
+                  <span>{appearanceLabel}</span>
+                  <span className="mobile-settings-status">{currentAppearance}</span>
+                  <Icon name="chevronRight" size={17} />
+                </button>
+                <button className="mobile-settings-row" type="button" onClick={() => openMobilePage('language')}
+                  data-testid="settings-language">
+                  <Icon name="globe" size={21} />
+                  <span>{languageLabel}</span>
+                  <span className="mobile-settings-status">{uiLang === 'en' ? 'English' : '简体中文'}</span>
+                  <Icon name="chevronRight" size={17} />
+                </button>
+              </section>
+            )}
             {navGroups.map((group) => (
               <div className="provider-nav-group" key={group.id} role="group" aria-label={group.label}>
                 <div className="provider-nav-group-label">{group.label}</div>
@@ -720,22 +811,76 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     <button
                       key={tab.id}
                       type="button"
-                      className={`provider-nav-item${activeTab === tab.id ? ' is-active' : ''}`}
+                      className={mobile ? 'mobile-settings-row' : `provider-nav-item${activeTab === tab.id ? ' is-active' : ''}`}
                       onClick={() => changeTab(tab.id)}
                       disabled={busy}
                       data-testid={`settings-tab-${tab.id}`}
                     >
-                      <span className="provider-nav-name">{providerDisplayName(tab, uiLang) === tab.name ? tab.shortName : providerField(tab, 'shortName', uiLang)}</span>
-                      <span className={`provider-nav-dot is-${state}`} aria-hidden="true" />
+                      {mobile ? <>
+                        <span>{tab.id === 'glm' ? 'GLM' : providerDisplayName(tab, uiLang)}</span>
+                        {state === 'ready' && <span className="mobile-settings-status">{tr(uiLang, '已配置', 'Configured')}</span>}
+                        <Icon name="chevronRight" size={17} />
+                      </> : <>
+                        <span className="provider-nav-name">{providerDisplayName(tab, uiLang) === tab.name ? tab.shortName : providerField(tab, 'shortName', uiLang)}</span>
+                        <span className={`provider-nav-dot is-${state}`} aria-hidden="true" />
+                      </>}
                     </button>
                   )
                 })}
               </div>
             ))}
           </nav>
+          )}
 
+          {mobile && mobilePage === 'appearance' && (
+            <div className="mobile-settings-options" data-testid="mobile-appearance-page">
+              <button type="button" className="mobile-settings-row mobile-appearance-choice" aria-pressed={followSystem}
+                data-testid="appearance-option-system" onClick={onFollowSystem}>
+                <span className="mobile-option-text"><strong>{tr(uiLang, '跟随系统', 'System default')}</strong>
+                  <span>{tr(uiLang, '根据手机设置切换浅色和深色', 'Switch with your phone’s appearance')}</span></span>
+                {followSystem && <Icon name="check" size={20} />}
+              </button>
+              {[...LIGHT_TONES, {
+                id: 'dark', label: '深色', labelEn: 'Dark',
+                hint: '黑色与灰白色', hintEn: 'Black and grayscale', swatch: '#171717',
+              }].map((item) => {
+                const selected = !followSystem && (theme === 'dark' ? item.id === 'dark' : item.id === tone)
+                return (
+                  <button key={item.id} type="button" className="mobile-settings-row mobile-appearance-choice"
+                    aria-pressed={selected} data-testid={`appearance-option-${item.id}`}
+                    onClick={() => item.id === 'dark' ? onSelectDark() : onSelectTone(item.id)}>
+                    <span className="mobile-color-swatch" style={{ background: item.swatch }} aria-hidden="true" />
+                    <span className="mobile-option-text">
+                      <strong>{tr(uiLang, item.label, item.labelEn)}</strong>
+                      <span>{tr(uiLang, item.hint, item.hintEn)}</span>
+                    </span>
+                    {selected && <Icon name="check" size={20} />}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {mobile && mobilePage === 'language' && (
+            <div className="mobile-settings-options" data-testid="mobile-language-page">
+              {[['zh', '简体中文'], ['en', 'English']].map(([id, label]) => (
+                <button key={id} type="button" className="mobile-settings-row" aria-pressed={uiLang === id}
+                  data-testid={`settings-language-${id}`} onClick={() => onSelectLanguage(id)}>
+                  <span>{label}</span>
+                  {uiLang === id && <Icon name="check" size={20} />}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mobile && mobilePage === 'models' && (
+            <MobileModelCatalog provider={activeTab} saved={providerDraft.models} catalog={currentCatalog}
+              models={filteredModels} query={query} onToggle={toggleModel} onRetry={handleListModels} uiLang={uiLang}
+              onQuery={(event) => setCatalogQuery((previous) => ({ ...previous, [activeTab]: event.target.value }))} />
+          )}
+          {(!mobile || mobilePage === 'provider') && (
           <section className="provider-panel" aria-label={tr(uiLang, `${definitionName}设置`, `${definitionName} settings`)}>
-            <div className="provider-panel-head">
+            {!mobile && <div className="provider-panel-head">
               <div className="provider-title-row">
                 <div>
                   <h3>{definitionName}</h3>
@@ -755,13 +900,13 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                   </button>
                 ) : null}
               </div>
-            </div>
+            </div>}
 
-            <div className="provider-form">
+            <div className="provider-form" ref={formRef}>
               <div className="field">
                 <label htmlFor="provider-base-url">{tr(uiLang, 'API 地址', 'API URL')}</label>
                 <div className="input-shell">
-                  <Icon name="globe" size={16} strokeWidth={1.5} />
+                  {!mobile && <Icon name="globe" size={16} strokeWidth={1.5} />}
                   <input
                     id="provider-base-url"
                     type="url"
@@ -779,7 +924,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
               <div className="field">
                 <div className="field-label-row">
                   <label htmlFor="provider-api-key">API Key</label>
-                  <div className="field-label-actions">
+                  {!mobile && <div className="field-label-actions">
                     {providerDraft.apiKey.trim() ? (
                       <span className="saved-badge">{tr(uiLang, '保存时更新', 'Updates on save')}</span>
                     ) : providerDraft.initialHasKey && !providerDraft.clearKey ? (
@@ -797,10 +942,10 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     >
                       {testing ? tr(uiLang, '测试中…', 'Testing…') : tr(uiLang, '测试连接', 'Test connection')}
                     </button>
-                  </div>
+                  </div>}
                 </div>
                 <div className="input-shell">
-                  <Icon name="key" size={16} strokeWidth={1.5} />
+                  {!mobile && <Icon name="key" size={16} strokeWidth={1.5} />}
                   <input
                     id="provider-api-key"
                     type="password"
@@ -808,8 +953,8 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     onChange={(event) => updateProvider(activeTab, { apiKey: event.target.value, clearKey: false })}
                     placeholder={
                       providerDraft.initialHasKey && !providerDraft.clearKey
-                        ? tr(uiLang, '已保存，留空表示不修改', 'Saved — leave blank to keep unchanged')
-                        : providerDraft.clearKey
+                        ? mobile ? tr(uiLang, '已保存', 'Key saved') : tr(uiLang, '已保存，留空表示不修改', 'Saved — leave blank to keep unchanged')
+                        : providerDraft.clearKey && !mobile
                           ? tr(uiLang, '已清除，请重新填写', 'Removed — enter a new key')
                           : tr(uiLang, '输入 API Key', 'Enter API key')
                     }
@@ -819,7 +964,13 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     data-testid="provider-api-key"
                   />
                 </div>
-                {clearKeyButton ? <div className="field-meta-row is-end">{clearKeyButton}</div> : null}
+                {mobile ? <div className="mobile-key-actions">
+                  {definition.keyUrl && <button type="button" className="mobile-form-action"
+                    onClick={() => openExternal(definition.keyUrl)}>
+                    {tr(uiLang, '获取 API Key', 'Get API key')}<Icon name="external" size={15} />
+                  </button>}
+                  {clearKeyButton}
+                </div> : clearKeyButton && <div className="field-meta-row is-end">{clearKeyButton}</div>}
               </div>
 
               {isDedicatedTab ? (
@@ -828,7 +979,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     <div className="field">
                       <label htmlFor="provider-region">{tr(uiLang, '区域', 'Region')}</label>
                       <div className="input-shell">
-                        <Icon name="globe" size={16} strokeWidth={1.5} />
+                        {!mobile && <Icon name="globe" size={16} strokeWidth={1.5} />}
                         <input
                           id="provider-region"
                           type="text"
@@ -844,7 +995,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                     </div>
                   ) : null}
 
-                  {details ? (
+                  {!mobile && details ? (
                     <div className="info-panel">
                       <span className="info-panel-icon">
                         <Icon name="shield" size={17} strokeWidth={1.5} />
@@ -855,8 +1006,14 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                       </div>
                     </div>
                   ) : null}
-                  {renderTestResult(activeTab)}
+                  {!mobile && renderTestResult(activeTab)}
                 </>
+              ) : mobile ? (
+                <MobileSavedModels provider={activeTab} saved={providerDraft.models} catalog={currentCatalog}
+                  input={manualModel[activeTab] || ''} busy={busy} error={modelError[activeTab]} uiLang={uiLang}
+                  onInput={(event) => setManualModel((previous) => ({ ...previous, [activeTab]: event.target.value }))}
+                  onInputKeyDown={handleModelInputKeyDown} onAdd={addModelsFromInput}
+                  onRemove={toggleModel} onSync={handleListModels} />
               ) : (
                 <div className="field model-field" ref={modelFieldRef}>
                   <div className="field-label-row">
@@ -1026,8 +1183,22 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
                   {renderTestResult(activeTab)}
                 </div>
               )}
+              {mobile && <>
+                <div className="mobile-provider-actions">
+                  <button type="button" className="mobile-test-connection" onClick={openProviderTest}
+                    disabled={busy} data-testid="provider-test-button">
+                    {testing ? tr(uiLang, '测试中…', 'Testing…') : tr(uiLang, '测试连接', 'Test connection')}
+                  </button>
+                  {definition.docsUrl && <button type="button" className="mobile-form-action"
+                    onClick={() => openExternal(definition.docsUrl)}>
+                    {tr(uiLang, '接口文档', 'API docs')}<Icon name="external" size={15} />
+                  </button>}
+                </div>
+                {renderTestResult(activeTab)}
+              </>}
             </div>
           </section>
+          )}
         </div>
 
         {saveError ? (
@@ -1044,6 +1215,7 @@ export default function SettingsDialog({ settings, onClose, onSaved, showToast, 
           </div>
         ) : null}
       </div>
+      {!mobile && <SettingsInputMenu formRef={formRef} providerId={activeTab} uiLang={uiLang} showToast={showToast} />}
     </dialog>
   )
 }

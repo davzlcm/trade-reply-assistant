@@ -78,6 +78,7 @@ export default function ResultPanel({
   onRetry,
   onOpenSettings,
   uiLang = 'zh',
+  mobile = false,
 }) {
   const pendingLabel = isEmail
     ? tr(uiLang, '正在优化', 'Optimizing')
@@ -110,8 +111,9 @@ export default function ResultPanel({
     <section className="panel result-panel" aria-label={panelLabel}>
       <div className="panel-heading result-heading">
         <div className="panel-heading-tabs">
+          {mobile && <span className="mobile-panel-label">{panelLabel}</span>}
           {outputTabs}
-          {modeChip ? (
+          {!mobile && modeChip ? (
             <span className="result-mode-chip" data-testid="result-mode-chip">
               {modeChip}
             </span>
@@ -132,7 +134,7 @@ export default function ResultPanel({
         </div>
       </div>
 
-      {view === 'empty' ? <EmptyState isEmail={isEmail} isMessage={isMessage} uiLang={uiLang} /> : null}
+      {view === 'empty' && !mobile ? <EmptyState isEmail={isEmail} isMessage={isMessage} uiLang={uiLang} /> : null}
 
       {view === 'pending' ? (
         <div className="result-scroll result-pending" data-testid="result-pending">
@@ -142,7 +144,7 @@ export default function ResultPanel({
               <span className="button-spinner" aria-hidden="true" />
               <span>
                 {pendingLabel}
-                {elapsed > 0 ? ` · ${elapsed}s` : '…'}
+                {!mobile && elapsed > 0 ? ` · ${elapsed}s` : '…'}
               </span>
             </div>
           </div>
@@ -161,7 +163,12 @@ export default function ResultPanel({
                 <p className="error-message">{error.message}</p>
               </div>
             </div>
-            <ErrorDetails error={error.error || error} uiLang={uiLang} />
+            {mobile ? <details className="mobile-error-details">
+              <summary>{tr(uiLang, '错误详情', 'Error details')}</summary>
+              <ErrorDetails error={error.error || error} uiLang={uiLang} />
+              <button type="button" className="mobile-form-action" onClick={() => onCopyError(error.error || error)}
+                data-testid="copy-error">{tr(uiLang, '复制错误信息', 'Copy error details')}</button>
+            </details> : <ErrorDetails error={error.error || error} uiLang={uiLang} />}
             <div className="error-actions">
               <button type="button" className="secondary-button" onClick={onRetry} data-testid="retry-button">
                 <Icon name="refresh" size={14} strokeWidth={1.7} />
@@ -176,14 +183,14 @@ export default function ResultPanel({
                 <Icon name="sliders" size={14} strokeWidth={1.6} />
                 <span>{tr(uiLang, '检查设置', 'Check settings')}</span>
               </button>
-              <button
+              {!mobile && <button
                 type="button"
                 className="text-button"
                 onClick={() => onCopyError(error.error || error)}
                 data-testid="copy-error"
               >
                 {tr(uiLang, '复制错误信息', 'Copy error details')}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -208,9 +215,9 @@ export default function ResultPanel({
               ) : null}
             </div>
           </div>
-          <footer className="result-footer" data-testid="result-footer">
+          {!mobile && <footer className="result-footer" data-testid="result-footer">
             <span className="result-footer-item">{tokenLabel(item, uiLang)}</span>
-          </footer>
+          </footer>}
         </>
       ) : null}
     </section>

@@ -2,6 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "允许主窗口使用 Tauri 核心能力和标题栏拖动区域。",
+  "platforms": ["windows", "linux", "macOS"],
   "windows": ["main"],
   "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

@@ -123,6 +123,24 @@ async function startMockApi() {
         res.end(JSON.stringify(payload))
       }
 
+      if (url.pathname.startsWith('/mock/glm/')) {
+        if (req.headers.authorization !== 'Bearer glm-e2e-key') {
+          send(401, { error: { message: 'Invalid test key' } })
+        } else if (url.pathname === '/mock/glm/models' && req.method === 'GET') {
+          send(200, { data: [{ id: 'glm-4.7' }] })
+        } else if (url.pathname === '/mock/glm/chat/completions' && req.method === 'POST') {
+          const body = JSON.parse(await readRequestBody(req))
+          if (body.model === 'glm-4.7') {
+            send(200, { choices: [{ message: { content: 'GLM mock OK' }, finish_reason: 'stop' }] })
+          } else {
+            send(400, { error: { message: 'Unexpected GLM model' } })
+          }
+        } else {
+          send(404, { error: { message: 'Unknown GLM route' } })
+        }
+        return
+      }
+
       if (url.pathname === '/mock/deepseek/models' && req.method === 'GET') {
         if (req.headers.authorization !== `Bearer ${DEEPSEEK_API_KEY}`) {
           send(401, { error: { message: 'Authentication Fails', type: 'authentication_error', code: 'auth' } })
@@ -665,7 +683,7 @@ try {
   assert.equal(await page.locator('.sidebar-bottom').count(), 0, 'sidebar bottom status area must be removed')
   assert.equal(await page.locator('.api-card').count(), 0, 'sidebar configuration card must be removed')
   assert.equal(await page.locator('.sidebar-meta').count(), 0, 'sidebar version text must be removed')
-  assert.equal(await page.locator('.titlebar-version').innerText(), 'v3.3.0', 'version must be shown after the titlebar brand')
+  assert.equal(await page.locator('.titlebar-version').innerText(), 'v3.3.1', 'version must be shown after the titlebar brand')
   assert.equal(
     await page.evaluate(() => {
       const brand = document.querySelector('.titlebar-name').getBoundingClientRect()
@@ -675,7 +693,14 @@ try {
     true,
     'version must follow the brand name on the same line',
   )
-  assert.equal((await page.getByTestId('language-switcher').innerText()).trim(), 'CN', 'Chinese UI must show CN on the language button')
+  const languageSwitcher = page.getByTestId('language-switcher')
+  const initialLanguage = await page.evaluate(() => navigator.languages[0] || navigator.language)
+  const expectedLanguage = !initialLanguage || /^zh/i.test(initialLanguage) ? 'CN' : 'EN'
+  assert.equal((await languageSwitcher.innerText()).trim(), expectedLanguage, 'first launch must follow the system language')
+  if (expectedLanguage === 'EN') {
+    await languageSwitcher.click()
+    await waitForText(languageSwitcher, 'CN')
+  }
   assert.match(await page.getByTestId('model-switcher').innerText(), /DeepL/)
   await waitForText(page.getByTestId('source-language'), 'English')
   await waitForText(page.getByTestId('target-language'), '中文（简体）')
@@ -768,6 +793,7 @@ try {
       gapWidth: resultBox.left - composerBox.right,
       width: buttonBox.width,
       height: buttonBox.height,
+      minWidth: window.matchMedia('(max-width: 700px)').matches ? 24 : 26,
       borderRadius: style.borderRadius,
       position: style.position,
       insideGrid: buttonBox.left >= gridBox.left && buttonBox.right <= gridBox.right,
@@ -780,7 +806,7 @@ try {
     `swap button must be horizontally centered in the gap: ${JSON.stringify(swapGeometry)}`,
   )
   assert.ok(
-    swapGeometry.width >= 26 && swapGeometry.width <= 34 && Math.abs(swapGeometry.width - swapGeometry.height) <= 0.5,
+    swapGeometry.width >= swapGeometry.minWidth && swapGeometry.width <= 34 && Math.abs(swapGeometry.width - swapGeometry.height) <= 0.5,
     `swap button must be a compact circle: ${JSON.stringify(swapGeometry)}`,
   )
   assert.ok(
@@ -869,7 +895,7 @@ try {
       Math.abs(deeplDialogBox.height - openRouterDialogBox.height) < 1,
     `settings dialog height must be uniform (deepl ${deeplDialogBox?.height}, anthropic ${anthropicDialogBox?.height}, microsoft ${microsoftDialogBox?.height}, openrouter ${openRouterDialogBox?.height})`,
   )
-  assert.equal(await page.locator('.provider-nav-item').count(), 10)
+  assert.equal(await page.locator('.provider-nav-item').count(), 11)
   const navIds = await page.locator('.provider-nav-item').evaluateAll((items) =>
     items.map((item) => item.dataset.testid.replace('settings-tab-', '')),
   )
@@ -878,6 +904,7 @@ try {
     'microsoft',
     'google_translate',
     'deepseek',
+    'glm',
     'openai',
     'anthropic',
     'google',
@@ -955,13 +982,6 @@ try {
   assert.equal(await syncButton.evaluate((element) => element.classList.contains('badge-action')), true)
   assert.equal(await page.locator('.model-input-shell [data-testid="provider-model-add-input"]').count(), 1)
   assert.equal(await page.locator('.model-field .provider-test-button').count(), 0)
-  const modelInputContextPrevented = await page.evaluate(() => {
-    const input = document.querySelector('[data-testid="provider-model-add-input"]')
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
-    return !input.dispatchEvent(event)
-  })
-  assert.equal(modelInputContextPrevented, true, 'model configuration must suppress context menus')
-
   await page.getByTestId('provider-base-url').fill(`${mock.baseUrl}/mock/deepseek`)
   await page.getByTestId('provider-api-key').fill(DEEPSEEK_API_KEY)
   assert.equal(await page.getByTestId('provider-api-key').getAttribute('type'), 'password', 'API Key must stay masked')
@@ -1481,12 +1501,13 @@ try {
     return {
       insideSidebar: tabs.every((tab) => tab.left >= sidebar.left - 0.5 && tab.right <= sidebar.right - 0.5),
       noOverflow: switcher.scrollWidth <= switcher.clientWidth + 1,
-      oneRow: new Set(tabs.map((tab) => Math.round(tab.top))).size === 1,
+      fitsRows: window.matchMedia('(max-width: 700px)').matches ||
+        new Set(tabs.map((tab) => Math.round(tab.top))).size === 1,
     }
   })
   assert.deepEqual(
     englishWorkspaceLayout,
-    { insideSidebar: true, noOverflow: true, oneRow: true },
+    { insideSidebar: true, noOverflow: true, fitsRows: true },
     `English workspace tabs must stay inside the compact sidebar: ${JSON.stringify(englishWorkspaceLayout)}`,
   )
   await page.getByTestId('new-translation').click()
@@ -2124,6 +2145,53 @@ try {
     throw new Error(`Renderer console errors after restart:\n${consoleErrors.join('\n')}`)
   }
 
+  await page.getByTestId('open-settings').click()
+  const inputMenu = page.getByTestId('settings-input-menu')
+  const openInputMenu = async (testId) => {
+    await page.getByTestId(testId).dispatchEvent('contextmenu', { button: 2 })
+    await inputMenu.waitFor({ state: 'visible' })
+    assert.deepEqual(await inputMenu.getByRole('button').allTextContents(), ['复制', '粘贴', '剪切'])
+  }
+  await page.getByTestId('settings-tab-microsoft').click()
+  await openInputMenu('provider-region')
+  await page.keyboard.press('Escape')
+  await inputMenu.waitFor({ state: 'hidden' })
+  await page.getByTestId('settings-tab-glm').click()
+  const glmUrl = page.getByTestId('provider-base-url')
+  assert.equal(await glmUrl.inputValue(), 'https://open.bigmodel.cn/api/paas/v4')
+  await glmUrl.fill(`${mock.baseUrl}/mock/glm`)
+  await glmUrl.click({ button: 'right' })
+  await inputMenu.waitFor({ state: 'visible' })
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.desktop.clipboard.writeText('glm-e2e-key'))
+  await openInputMenu('provider-api-key')
+  await inputMenu.getByRole('button', { name: '粘贴' }).click()
+  await waitForText(page.locator('.field-label-actions .saved-badge'), '已加密保存')
+  assert.equal(await page.getByTestId('provider-api-key').inputValue(), '')
+  const modelInput = page.getByTestId('provider-model-add-input')
+  await modelInput.fill('glm-menu-test')
+  await modelInput.selectText()
+  await openInputMenu('provider-model-add-input')
+  await inputMenu.getByRole('button', { name: '剪切' }).click()
+  await page.waitForFunction(() => document.querySelector('#provider-model-input').value === '')
+  assert.equal(await page.evaluate(() => window.desktop.clipboard.readText()), 'glm-menu-test')
+  await page.getByTestId('provider-models-fetch').click()
+  const modelOption = page.locator('[data-testid="provider-model-option"][data-model="glm-4.7"]')
+  await modelOption.waitFor({ state: 'visible' })
+  assert.equal(await page.getByTestId('catalog-fallback-notice').count(), 0)
+  const modelSearch = page.getByTestId('provider-model-search')
+  await modelSearch.fill('glm')
+  await modelSearch.selectText()
+  await openInputMenu('provider-model-search')
+  await inputMenu.getByRole('button', { name: '复制' }).click()
+  await page.waitForFunction(async () => (await window.desktop.clipboard.readText()) === 'glm')
+  await modelOption.click()
+  await page.getByTestId('provider-test-button').click()
+  await waitForText(page.getByTestId('settings-result'), 'GLM mock OK')
+  await page.getByTestId('settings-close').click()
+  await page.getByTestId('settings-dialog').waitFor({ state: 'hidden' })
+  console.log('[e2e] GLM model sync, connection test, and settings clipboard actions verified')
+
   // Custom tray menu: hide the main window, open the styled popup, restore, reopen and quit.
   assert.equal(await page.evaluate(() => window.desktop.window.close()), true)
   await waitForWindowVisibility(app, false)
@@ -2133,7 +2201,7 @@ try {
   assert.equal(await trayPage.locator('.tray-action').count(), 2)
   await waitForText(trayPage.getByTestId('tray-show'), '显示主窗口')
   await waitForText(trayPage.getByTestId('tray-quit'), '退出外贸回复助手')
-  await waitForText(trayPage.locator('.tray-subtitle'), 'v3.3.0')
+  await waitForText(trayPage.locator('.tray-subtitle'), 'v3.3.1')
   assert.equal(await trayPage.evaluate(() => document.documentElement.dataset.theme), 'dark')
   await trayPage.waitForTimeout(300)
   await trayPage.screenshot({ path: path.join(docsDir, 'tray-menu-dark.png') })

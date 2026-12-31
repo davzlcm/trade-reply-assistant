@@ -1,10 +1,10 @@
-# AGENTS.md — 外贸回复助手 3.3.0
+# AGENTS.md — 外贸回复助手 3.3.1
 
 本文件供编码代理（Codex 等）快速了解项目；接手交接请先阅读 `CODEX_HANDOFF.md`，面向用户的完整说明见 `README.md`。
 
 ## 项目概述
 
-- **外贸回复助手 / Trade Reply 3.3.0**：Windows 10/11 x64 桌面应用，技术栈 **Tauri 2 + React + Rust**；公开仓库 <https://github.com/davzlcm/trade-reply-assistant>。
+- **外贸回复助手 / Trade Reply 3.3.1**：Windows 10/11 x64 桌面应用，技术栈 **Tauri 2 + React + Rust**；公开仓库 <https://github.com/davzlcm/trade-reply-assistant>。
 - 工作区：**翻译 / 邮件 / 消息**；机器翻译为 DeepL、微软翻译、谷歌翻译；AI 服务商为 DeepSeek、GLM、ChatGPT、Anthropic、Gemini、Qwen、OpenRouter、自定义接口。
 - 邮件和消息工作区仅支持 AI 模型；每个服务最多 3 个保留模型；提示词集中在 `shared/prompts.json`。
 - 界面支持中文 / English；历史记录按工作区本地保存；API Key 用 Windows DPAPI 加密。

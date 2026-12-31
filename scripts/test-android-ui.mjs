@@ -22,7 +22,7 @@ try {
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args) => {
         if (command === 'settings_get') return { ok: true, settings }
-        if (command === 'app_version') return '3.3.0'
+        if (command === 'app_version') return '3.3.1'
         if (command === 'app_set_language') return true
         if (command === 'clipboard_write') return Boolean(args.text)
         if (command === 'settings_save') {

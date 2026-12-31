@@ -235,6 +235,7 @@ try {
     'microsoft',
     'google_translate',
     'deepseek',
+    'glm',
     'openai',
     'anthropic',
     'google',

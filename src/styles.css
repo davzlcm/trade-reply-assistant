@@ -2025,6 +2025,7 @@ p {
 .pending-cancel {
   min-height: 32px;
   font-size: inherit;
+  font-weight: 700;
 }
 
 .pending-cancel:hover:not(:disabled) {

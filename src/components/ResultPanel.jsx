@@ -149,7 +149,7 @@ export default function ResultPanel({
               </span>
               <button
                 type="button"
-                className={!mobile && !isEmail && !isMessage ? 'text-button pending-cancel' : 'secondary-button'}
+                className={mobile ? 'secondary-button' : 'text-button pending-cancel'}
                 onClick={onCancel}
                 data-testid="cancel-generation"
               >

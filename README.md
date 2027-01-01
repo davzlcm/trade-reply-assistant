@@ -1,4 +1,4 @@
-# 外贸回复助手 / Trade Reply 3.3.5
+# 外贸回复助手 / Trade Reply 3.3.6
 
 一个面向外贸业务的 **翻译与回复工具（Windows 桌面版与 Android 预览版）**：翻译客户消息、优化邮件、生成简短自然的聊天回复。
 
@@ -23,9 +23,9 @@
 
 前往 [Releases](https://github.com/davzlcm/trade-reply-assistant/releases/latest) 下载最新版本：
 
-- **安装版（推荐）**：[TradeReplyAssistant-3.3.5-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.5/TradeReplyAssistant-3.3.5-x64-setup.exe)
-- **单文件便携版**：[TradeReplyAssistant-3.3.5-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.5/TradeReplyAssistant-3.3.5-portable.exe)
-- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.5/SHA256SUMS.txt)
+- **安装版（推荐）**：[TradeReplyAssistant-3.3.6-x64-setup.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.6/TradeReplyAssistant-3.3.6-x64-setup.exe)
+- **单文件便携版**：[TradeReplyAssistant-3.3.6-portable.exe](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.6/TradeReplyAssistant-3.3.6-portable.exe)
+- **校验值**：[SHA256SUMS.txt](https://github.com/davzlcm/trade-reply-assistant/releases/download/v3.3.6/SHA256SUMS.txt)
 - **中文图片说明**：[使用说明.png](docs/使用说明.png)
 - **English Quick Start**：[Quick-Start-Guide.png](docs/Quick-Start-Guide.png)
 
